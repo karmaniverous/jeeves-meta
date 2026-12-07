@@ -23,5 +23,5 @@ export {
   isFullyFresh,
   phaseFailed,
   phaseRunning,
-  retryAllFailed,
 } from './phaseTransitions.js';
+export { resolvePhaseState } from './resolvePhaseState.js';
