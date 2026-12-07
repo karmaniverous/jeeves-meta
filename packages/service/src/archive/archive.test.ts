@@ -48,6 +48,18 @@ describe('createSnapshot', () => {
     expect(archived._id).toBe(sampleMeta._id);
     expect(archived._content).toBe(sampleMeta._content);
   });
+
+  it('leaves the engine bookkeeping _inputs out of the snapshot (273(f))', async () => {
+    const withInputs = {
+      ...sampleMeta,
+      _inputs: { builder: { startedAt: '2026-03-08T06:00:00Z' } },
+    } as unknown as MetaJson;
+    const archivePath = await createSnapshot(metaPath, withInputs);
+    const archived = JSON.parse(readFileSync(archivePath, 'utf8')) as MetaJson;
+    expect(archived).not.toHaveProperty('_inputs');
+    expect(archived._content).toBe(sampleMeta._content);
+    expect(withInputs).toHaveProperty('_inputs');
+  });
 });
 
 describe('pruneArchive', () => {
