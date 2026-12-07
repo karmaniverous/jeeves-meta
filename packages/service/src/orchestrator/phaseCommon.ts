@@ -23,8 +23,12 @@ import type {
   PhaseState,
 } from '../schema/index.js';
 
-/** Config a phase reads: core config plus the service's `defaultSteer`. */
-export type PhaseConfig = MetaConfig & Pick<ServiceConfig, 'defaultSteer'>;
+/**
+ * Config a phase reads: core config plus the service's `defaultSteer` and
+ * `emptyBriefRetries` (absent: the schema's default).
+ */
+export type PhaseConfig = MetaConfig &
+  Partial<Pick<ServiceConfig, 'defaultSteer' | 'emptyBriefRetries'>>;
 
 /** Callback for synthesis progress events. */
 export type ProgressCallback = (event: ProgressEvent) => void | Promise<void>;
@@ -72,19 +76,19 @@ export async function persistPhaseState(
   const lockPath = join(base.metaPath, '.lock');
   const metaJsonPath = join(base.metaPath, 'meta.json');
 
-  const merged: MetaJson = {
-    ...base.current,
-    ...updates,
-    _phaseState: phaseState,
-    _structureHash: base.structureHash,
-  };
+  // An update of undefined removes the key (`_error`, `_emptyBrief`).
+  const merged = Object.fromEntries(
+    Object.entries({
+      ...base.current,
+      ...updates,
+      _phaseState: phaseState,
+      _structureHash: base.structureHash,
+    }).filter(([, value]) => value !== undefined),
+  ) as MetaJson;
 
   if (!merged._id) {
     merged._id = randomUUID();
   }
-
-  // Clean undefined
-  if (merged._error === undefined) delete merged._error;
 
   await writeFile(lockPath, JSON.stringify(merged, null, 2) + '\n');
   await copyFile(lockPath, metaJsonPath);

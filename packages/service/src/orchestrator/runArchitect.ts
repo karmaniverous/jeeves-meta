@@ -9,11 +9,16 @@ import type { MetaNode } from '../discovery/index.js';
 import { readRelatedMetas } from '../inputs/index.js';
 import type { MetaExecutor, WatcherClient } from '../interfaces/index.js';
 import type { MinimalLogger } from '../logger/index.js';
-import { architectSuccess, phaseRunning } from '../phaseState/index.js';
+import {
+  architectSuccess,
+  phaseFailed,
+  phaseRunning,
+} from '../phaseState/index.js';
 import { getDefaultArchitectPrompt } from '../prompts/index.js';
 import type { MetaJson, PhaseState } from '../schema/index.js';
 import { buildArchitectTask } from './buildTask.js';
 import { buildContextPackage } from './contextPackage.js';
+import { emptyBriefFailure, isEmptyBrief } from './emptyBrief.js';
 import { parseArchitectOutput } from './parseOutput.js';
 import {
   type FinalizeBase,
@@ -82,6 +87,28 @@ export async function runArchitect(
     const builderBrief = parseArchitectOutput(result.output);
     const architectTokens = result.tokens;
 
+    // An empty brief is never stored and the builder never runs on one
+    // (#232; Decisions 224, 236): the attempt fails, and counts.
+    if (isEmptyBrief(builderBrief)) {
+      const failure = emptyBriefFailure(
+        currentMeta,
+        result.output.length,
+        architectTokens,
+        config.emptyBriefRetries,
+      );
+      const failedPs = phaseFailed(ps, 'architect');
+      const updatedMeta = await persistPhaseState(base, failedPs, {
+        ...failure,
+        ...inputs,
+      });
+      return {
+        executed: true,
+        phaseState: failedPs,
+        updatedMeta,
+        error: failure._error,
+      };
+    }
+
     // Architect success: architect → fresh, _synthesisCount → 0
     ps = architectSuccess(ps);
 
@@ -92,6 +119,8 @@ export async function runArchitect(
       _architectTokens: architectTokens,
       _generatedAt: new Date().toISOString(),
       _error: undefined,
+      // A non-empty brief ends the run of empty ones (Decision 236).
+      _emptyBrief: undefined,
       ...inputs,
     };
     const ancestorHash = hashAncestorBuilder(ctx.ancestorBuilder);

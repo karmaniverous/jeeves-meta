@@ -14,6 +14,9 @@ import { z } from 'zod';
 
 export { type MetaConfig, metaConfigSchema };
 
+/** Default `emptyBriefRetries` (Decision 234). */
+export const DEFAULT_EMPTY_BRIEF_RETRIES = 3;
+
 /**
  * Default Handlebars template strings for progress reporting. Single source of truth.
  * Links are empty when jeeves-server refuses `serverKey`, so each is guarded.
@@ -132,7 +135,11 @@ export const serviceConfigSchema = metaConfigSchema.extend({
    * (#232; Decisions 224, 234). Hot-reloadable; read when an empty brief is
    * recorded, so a change neither rejects nor lifts existing rejections.
    */
-  emptyBriefRetries: z.number().int().min(1).default(3),
+  emptyBriefRetries: z
+    .number()
+    .int()
+    .min(1)
+    .default(DEFAULT_EMPTY_BRIEF_RETRIES),
 });
 
 /** Inferred type for service configuration. */
