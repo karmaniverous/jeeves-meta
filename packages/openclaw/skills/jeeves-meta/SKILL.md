@@ -132,7 +132,7 @@ Queue management: list pending items, clear the queue, or abort current synthesi
 - **Three steps:** Architect crafts the task brief, Builder produces content, Critic evaluates quality. The feedback loop self-improves over cycles.
 - **Archives:** Each cycle creates a timestamped snapshot in `.meta/archive/`.
 - **Progressive synthesis (`_state`):** The builder can set an opaque `_state` value in its output JSON. This state is persisted in `meta.json` and passed back as context on the next cycle, enabling multi-cycle progressive work (e.g. phased analysis, incremental refinement). On builder timeout, the engine attempts to recover partial output — if `_state` advanced, it saves the new state without overwriting existing content.
-- **Phase-state machine (`_phaseState`):** Each meta tracks its three phases independently: `{ architect: <state>, builder: <state>, critic: <state> }`. States are `fresh`, `stale`, `pending`, `running`, or `failed`. The scheduler picks the single highest-priority owed phase across all metas each tick (critic > builder > architect, with staleness tiebreaking). Failed phases are automatically retried on the next tick (promoted from `failed` → `pending`). Only the failed phase reruns — upstream/downstream phases are untouched (surgical retries). A full cycle completes only when all three phases are `fresh`, at which point the archive snapshot is taken and `_synthesisCount` increments. Legacy metas without `_phaseState` have their state derived automatically from existing fields on first load. `_phaseState` is the field stored in `meta.json`; the API and the tools (`meta_list`, `meta_detail`, `meta_preview`) report it as `phaseState`.
+- **Phase-state machine (`_phaseState`):** Each meta tracks its three phases independently: `{ architect: <state>, builder: <state>, critic: <state> }`. States are `fresh`, `stale`, `pending`, `running`, or `failed`. The scheduler picks the single highest-priority owed phase across all metas each tick (critic > builder > architect, with staleness tiebreaking). Failed phases are automatically retried on the next tick (promoted from `failed` → `pending`). Only the failed phase reruns — upstream/downstream phases are untouched (surgical retries). A full cycle completes only when all three phases are `fresh`, at which point the archive snapshot is taken and `_synthesisCount` increments. Legacy metas without `_phaseState` have their state derived automatically from existing fields on first load. `_phaseState` is the field stored in `meta.json`. The API and the tools (`meta_list`, `meta_detail`, `meta_preview`) report the effective state as a top-level `phaseState`, derived from the stored value (or, for a legacy meta, from its other fields): read that one. `meta_detail` also returns the raw stored value as `meta._phaseState`, which a legacy meta lacks.
 
 ## Configuration
 
@@ -161,7 +161,7 @@ Key settings:
 | `serverKey` | (optional) | jeeves-server machine key seed for progress-report links (required from jeeves-server 3.15.0). The service sends the derived key as `k`; on 401/403 it logs one warning and reports without links. Redacted in `meta_config`. |
 | `templates` | (see docs) | Templates for phase start, end, and error progress reports |
 | `reportChannel` | (optional) | Gateway channel name (e.g. `slack`). Legacy: also used as target if `reportTarget` is unset. |
-| `reportTarget` | (optional) | Channel/user ID to send progress messages to |
+| `reportTarget` | (optional) | Channel/user ID to send progress messages to. Disable synthesis of this channel's archive (see Progress Reporting) |
 | `watcherHealthIntervalMs` | 60000 | Interval of the watcher health check that re-registers virtual rules after a watcher restart (0 disables it) |
 | `tier2ScanLimit` | 50 | Max all-fresh candidates to scan per tick in Tier 2 invalidation |
 | `workspaceDir` | OS tmpdir + `/jeeves-meta` | Directory for sub-agent output staging files |
@@ -316,13 +316,13 @@ Edit the config file and save; the service detects changes via `fs.watchFile`. W
 
 When `reportTarget` (or, legacy, `reportChannel` alone) is set, the service sends real-time progress messages to that channel via the OpenClaw gateway. Events include: synthesis started, phase started/completed (architect, builder, critic), synthesis completed, and errors. This uses `/tools/invoke` → `message` tool — zero LLM token cost.
 
-**Synthesis must be disabled for the report channel's archive.** If the channel's message archive is indexed and has a `.meta/` (for example one created by an `autoSeed` rule over channel archives), the service synthesizes its own progress log: on one production instance that meta covered ~28,900 messages, ~28,750 of them the bot's own notices, at roughly 50K tokens per phase. Use a **dedicated report channel**, so excluding its archive drops no human discussion.
+**Synthesis must be disabled for the report channel's archive.** If the channel's message archive is indexed and a meta covers it (its own `.meta/`, for example one created by an `autoSeed` rule over channel archives, or a parent meta over all channels), the service synthesizes its own progress log: on one production instance that meta covered ~28,900 messages, ~28,750 of them the bot's own notices, at roughly 50K tokens per phase. Use a **dedicated report channel**, so excluding its archive drops no human discussion.
 
 After setting `reportTarget`:
 
 1. Find the channel's archive meta: `meta_list` with `pathPrefix` set to the channel's archive directory (usually the directory whose name contains the channel ID).
 2. If a meta exists, disable it: `meta_update` with that path and `updates: { _disabled: true }`. The scheduler then skips it; an explicit `meta_trigger` would still run it.
-3. If none exists, make sure no `autoSeed` rule's `match` covers that directory (narrow the glob if one does). Auto-seed runs on every scheduler tick, so check again with `meta_list` after the next tick, and disable any meta that appeared.
+3. If none exists, create one and disable it at once: `meta_seed` with the channel's archive directory, then step 2. A directory with its own meta, even a disabled one, is left out of every parent meta's scope; without one, a parent meta (for example one over all channels) still synthesizes the channel's messages. Auto-seed skips a directory that already has a `.meta/`, so no `autoSeed` rule recreates it.
 
 ### Bootstrapping Signals
 
@@ -489,7 +489,7 @@ Config resolution: `--config` flag → `JEEVES_META_CONFIG` env var → error. A
 Recommended periodic checks:
 
 - **Errors:** `meta_list` with `filter: { hasError: true }` — investigate and retry with `meta_trigger`
-- **Failed phases:** `/status` (`meta_status`) reports failed phases in `phaseStateSummary`. Failed phases auto-retry on the next scheduler tick. Use `meta_detail` on a failing meta to inspect its `phaseState` and `_error` fields.
+- **Failed phases:** `/status` (`meta_status`) reports failed phases in `phaseStateSummary`. Failed phases auto-retry on the next scheduler tick. Use `meta_detail` on a failing meta to inspect its `phaseState` and `meta._error`.
 - **Stuck locks:** `meta_list` with `filter: { locked: true }` — locks older than 30 minutes indicate a crashed synthesis; use `jeeves-meta unlock`
 - **Stale knowledge:** `meta_list` with `filter: { staleHours: 48 }` — check if the scheduler is running and the watcher is up
 - **Phase health:** `/status` includes `phaseStateSummary` with aggregate counts per phase (`fresh`, `stale`, `pending`, `running`, `failed`) and `nextPhase` showing the next candidate.
@@ -548,9 +548,9 @@ The plugin no longer injects these stats into the system prompt; call `meta_stat
 
 ### LLM errors in synthesis phases
 
-**Symptom:** `meta_detail` shows `_error` field with step/code/message, and `phaseState` shows `failed` for one or more phases. **Cause:** Subprocess failed (API error, malformed output, rate limit) **Fix:**
+**Symptom:** `meta_detail` shows `meta._error` with step/code/message, and `phaseState` shows `failed` for one or more phases. **Cause:** Subprocess failed (API error, malformed output, rate limit) **Fix:**
 
-1. Check error details: `meta_detail <path>` — `_error.step` tells you which phase failed; `phaseState` shows the exact state of each phase
+1. Check error details: `meta_detail <path>` — `meta._error.step` tells you which phase failed; `phaseState` shows the exact state of each phase
 2. Failed phases are **automatically retried** on the next scheduler tick (promoted from `failed` → `pending`). Only the failed phase reruns — other phases are untouched (surgical retry).
 3. Architect failure with existing `_builder`: engine reuses cached brief (self-healing)
 4. Architect failure without `_builder` (first run): retry with `meta_trigger`
