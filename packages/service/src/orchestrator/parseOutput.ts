@@ -61,13 +61,16 @@ export interface BuilderDecline {
 /**
  * Parse a builder decline: `{ "_unchanged": true, "reason": "…" }`, found
  * as builder JSON is, or an output of exactly `ANNOUNCE_SKIP` (Decision
- * 247). A missing or non-string reason reads as empty.
+ * 247). A missing or non-string reason reads as empty. An output that
+ * also holds valid builder JSON anywhere is a build, not a decline, so a
+ * synthesis is never discarded for a decline the model only considered.
  *
  * @param output - Raw subprocess output.
  * @returns The decline, or null when the output is not one.
  */
 export function parseBuilderDecline(output: string): BuilderDecline | null {
   if (output.trim() === ANNOUNCE_SKIP) return { reason: ANNOUNCE_SKIP };
+  if (parseBuilderOutput(output)) return null;
   return findJsonObject(output, (parsed) =>
     parsed['_unchanged'] === true
       ? {

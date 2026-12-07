@@ -100,6 +100,19 @@ describe('an allowed decline', () => {
   });
 });
 
+describe('an output with both a decline and a build', () => {
+  it('is a build: the build wins wherever the decline appears', async () => {
+    h.write(owingBuilder('the brief'));
+    const output =
+      'I considered:\n```json\n{"_unchanged": true, "reason": "maybe"}\n```\n' +
+      'but chose:\n```json\n{"_content": "rebuilt"}\n```';
+    const { result } = await h.run({ output });
+    expect(result.phaseResult?.declined).toBeUndefined();
+    expect(h.stored()._content).toBe('rebuilt');
+    expect(h.stored()._phaseState?.critic).toBe('pending');
+  });
+});
+
 describe('a decline that is not allowed', () => {
   it.each<[string, MetaJson]>([
     ['the brief changed since the last build', owingBuilder('an older brief')],

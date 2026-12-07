@@ -26,7 +26,7 @@ A three-phase LLM pipeline managed by a per-meta phase-state machine:
 
 ## Builder Decline
 
-When its inputs bring no significant change, the builder may decline to rewrite `_content` by answering `{ "_unchanged": true, "reason": "…" }`; an answer of exactly `ANNOUNCE_SKIP` is read as a decline with that reason. A decline keeps `_content` and the builder's other fields, records the build in `_inputs.builder`, sets the builder and the critic `fresh`, bumps `_generatedAt` and increments `_synthesisCount`, and archives nothing. Since `_content` is unchanged, nothing that refers to the meta rebuilds, which is how a cross-ref cycle settles.
+When its inputs bring no significant change, the builder may decline to rewrite `_content` by answering `{ "_unchanged": true, "reason": "…" }`; an answer of exactly `ANNOUNCE_SKIP` is read as a decline with that reason. An answer that also holds a valid build anywhere is a build. A decline keeps `_content` and the builder's other fields, records the build in `_inputs.builder`, sets the builder and the critic `fresh`, bumps `_generatedAt` and increments `_synthesisCount`, and archives nothing. Since `_content` is unchanged, nothing that refers to the meta rebuilds, which is how a cross-ref cycle settles.
 
 A decline is allowed only when `_content` exists and the brief is the one the last build ran with (its hash equals `_inputs.builder.brief`), so a new brief is always built at least once; a meta built before 0.21 cannot decline until its next build. The builder prompt offers the option exactly then, and not on the run after an invalid decline. A decline that is not allowed fails the builder with `INVALID_DECLINE`.
 

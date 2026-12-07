@@ -34,6 +34,16 @@ describe('parseBuilderDecline', () => {
     ],
     ['_unchanged not true', '{"_unchanged": "yes", "reason": "r"}', null],
     ['a build', '{"_content": "new"}', null],
+    [
+      'a decline beside a build',
+      '```json\n{"_unchanged": true}\n```\n```json\n{"_content": "b"}\n```',
+      null,
+    ],
+    [
+      'a decline object with content',
+      '{"_unchanged": true, "_content": "c"}',
+      null,
+    ],
     ['prose', 'I declined.', null],
   ])('%s', (_name, output, expected) => {
     expect(parseBuilderDecline(output)).toEqual(expected);
