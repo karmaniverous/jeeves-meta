@@ -26,6 +26,12 @@ const synthRoot = join(
   `jeeves-meta-synthesize-${Date.now().toString()}`,
 );
 
+/** An owner with a meta.json (a path that is not one answers 404). */
+function owner(name: string): string {
+  createTestMeta(join(synthRoot, name));
+  return join(synthRoot, name);
+}
+
 describe('POST /synthesize', () => {
   let app: FastifyInstance;
 
@@ -44,7 +50,7 @@ describe('POST /synthesize', () => {
     const res = await app.inject({
       method: 'POST',
       url: '/synthesize',
-      payload: { path: '/meta/target/.meta' },
+      payload: { path: join(owner('target'), '.meta') },
     });
 
     expect(res.statusCode).toBe(202);
@@ -56,7 +62,7 @@ describe('POST /synthesize', () => {
     }>();
 
     expect(body.status).toBe('queued');
-    expect(body.path).toBe('/meta/target/.meta');
+    expect(body.path).toBe(join(synthRoot, 'target', '.meta'));
     expect(body.queuePosition).toBe(0);
     expect(body.alreadyQueued).toBe(false);
     expect(queue.items).toHaveLength(1);
@@ -72,13 +78,13 @@ describe('POST /synthesize', () => {
     const res = await app.inject({
       method: 'POST',
       url: '/synthesize',
-      payload: { path: '/some/owner/dir' },
+      payload: { path: owner('owner-dir') },
     });
 
     expect(res.statusCode).toBe(202);
     const body = res.json<{ status: string; path: string }>();
     expect(body.status).toBe('queued');
-    expect(body.path).toMatch(/[/\\]some[/\\]owner[/\\]dir[/\\]\.meta$/);
+    expect(body.path).toMatch(/[/\\]owner-dir[/\\]\.meta$/);
     expect(queue.items).toHaveLength(1);
   });
 
@@ -92,13 +98,13 @@ describe('POST /synthesize', () => {
     const res = await app.inject({
       method: 'POST',
       url: '/synthesize',
-      payload: { path: '/some/owner/dir/.meta' },
+      payload: { path: join(owner('dir'), '.meta') },
     });
 
     expect(res.statusCode).toBe(202);
     const body = res.json<{ status: string; path: string }>();
     expect(body.status).toBe('queued');
-    expect(body.path).toBe('/some/owner/dir/.meta');
+    expect(body.path).toBe(join(synthRoot, 'dir', '.meta'));
     expect(queue.items).toHaveLength(1);
   });
 
@@ -115,7 +121,7 @@ describe('POST /synthesize', () => {
     const res = await app.inject({
       method: 'POST',
       url: '/synthesize',
-      payload: { path: '/meta/third' },
+      payload: { path: owner('third') },
     });
 
     const body = res.json<{ queuePosition: number }>();
@@ -131,18 +137,17 @@ describe('POST /synthesize', () => {
     app = createTestApp(deps);
     await app.ready();
 
-    // First request
+    const dup = owner('dup');
     await app.inject({
       method: 'POST',
       url: '/synthesize',
-      payload: { path: '/meta/dup' },
+      payload: { path: dup },
     });
 
-    // Second request with same path
     const res = await app.inject({
       method: 'POST',
       url: '/synthesize',
-      payload: { path: '/meta/dup' },
+      payload: { path: dup },
     });
 
     const body = res.json<{
@@ -263,8 +268,7 @@ describe('POST /synthesize', () => {
       payload: { path: owner },
     });
 
-    // Should be queued (not skipped) because computeInvalidation detects
-    // the structure hash mismatch and invalidates the architect.
+    // Queued, not skipped: detection finds the structure hash changed.
     expect(res.statusCode).toBe(202);
     const body = res.json<{ status: string; owedPhase: string | null }>();
     expect(body.status).toBe('queued');

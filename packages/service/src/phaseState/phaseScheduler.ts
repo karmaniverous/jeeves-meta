@@ -2,8 +2,9 @@
  * Corpus-wide phase scheduler.
  *
  * Selects the highest-priority ready phase across all metas.
- * Priority: critic (band 1) \> builder (band 2) \> architect (band 3).
- * Tiebreak within band: weighted staleness (§3.9).
+ * Metas whose last sequence failed rank last (Decision 283); then priority:
+ * critic (band 1) \> builder (band 2) \> architect (band 3). Tiebreak
+ * within band: weighted staleness (§3.9), then meta path (#264).
  *
  * @module phaseState/phaseScheduler
  */
@@ -18,6 +19,11 @@ import {
   isFullyFresh,
 } from './phaseTransitions.js';
 import { isRejected, resolvePhaseState } from './resolvePhaseState.js';
+
+/** Order two nodes by meta path: the stable tiebreak (#264). */
+function byPath(a: MetaNode, b: MetaNode): number {
+  return Number(a.metaPath > b.metaPath) - Number(a.metaPath < b.metaPath);
+}
 
 /** Input for phase candidate selection (from listMetas entries). */
 export interface PhaseCandidateInput {
@@ -59,6 +65,8 @@ export interface PhaseCandidate {
   phaseState: PhaseState;
   owedPhase: PhaseName;
   band: 1 | 2 | 3;
+  /** Its last sequence failed (`_error` is set): it ranks last. */
+  failed: boolean;
   actualStaleness: number;
   effectiveStaleness: number;
 }
@@ -66,8 +74,9 @@ export interface PhaseCandidate {
 /**
  * Rank all eligible phase candidates by priority.
  *
- * Filters to pending phases, computes effective staleness, and sorts by
- * band (ascending: critic first) then effective staleness (descending).
+ * Filters to pending phases, computes effective staleness, and sorts metas
+ * whose last sequence failed after the others (Decision 283), then by band
+ * (ascending: critic first), then effective staleness (descending).
  *
  * Used by selectPhaseCandidate (returns first) and the queue route (returns all).
  */
@@ -108,15 +117,21 @@ export function rankPhaseCandidates(
       phaseState: m.phaseState,
       owedPhase,
       band: getPriorityBand(m.phaseState)!,
+      failed: m.meta._error !== undefined,
       actualStaleness: ws.actualStaleness,
       effectiveStaleness: ws.effectiveStaleness,
     };
   });
 
-  // Sort by band (ascending = critic first) then effective staleness (descending)
+  // Failed last, then band (ascending = critic first), then effective
+  // staleness (descending), then meta path, so a tie ranks the same way
+  // on every call (#264).
   candidates.sort((a, b) => {
+    if (a.failed !== b.failed) return a.failed ? 1 : -1;
     if (a.band !== b.band) return a.band - b.band;
-    return b.effectiveStaleness - a.effectiveStaleness;
+    if (a.effectiveStaleness !== b.effectiveStaleness)
+      return b.effectiveStaleness - a.effectiveStaleness;
+    return byPath(a.node, b.node);
   });
 
   return candidates;
@@ -143,26 +158,6 @@ export interface Tier2Candidate {
 }
 
 /**
- * Select the stalest all-fresh, non-disabled, non-locked meta for Tier 2
- * invalidation. These are metas that Tier 1 considers fully fresh but may
- * have structural or steer changes detectable only via I/O.
- *
- * @param metas - Phase candidate inputs (after Tier 1 filtering).
- * @returns The stalest all-fresh candidate, or null if none exist.
- */
-export function selectTier2Candidate(
-  metas: PhaseCandidateInput[],
-): Tier2Candidate | null {
-  const eligible = metas
-    .filter((m) => !m.locked && !m.disabled && isFullyFresh(m.phaseState))
-    .sort((a, b) => b.actualStaleness - a.actualStaleness);
-
-  if (eligible.length === 0) return null;
-
-  return { node: eligible[0].node, meta: eligible[0].meta };
-}
-
-/**
  * Select all fully-fresh or rejected, non-disabled, non-locked metas sorted
  * by staleness (descending — stalest first) for Tier 2 change detection.
  * A rejected meta is scanned so that a change can lift it (Decision 244).
@@ -177,6 +172,8 @@ export function selectAllTier2Candidates(
         !m.disabled &&
         (isFullyFresh(m.phaseState) || isRejected(m.meta, m.phaseState)),
     )
-    .sort((a, b) => b.actualStaleness - a.actualStaleness)
+    .sort(
+      (a, b) => b.actualStaleness - a.actualStaleness || byPath(a.node, b.node),
+    )
     .map((m) => ({ node: m.node, meta: m.meta }));
 }

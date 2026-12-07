@@ -2,8 +2,8 @@
  * @module test/wire/departures
  * The closed list of approved wire departures from the 0.19.0 baseline
  * (spec 4.4.2, Decision 184): each departing scenario, what 0.19.0
- * answered, the status and code it answers now, and the spec item that
- * allows the change. Pure data.
+ * answered, the status and code it answers now (or the 2xx body paths that
+ * changed), and the spec item that allows the change. Pure data.
  */
 
 /**
@@ -14,8 +14,10 @@
  * - `decode`: a `:path` decoded once (Decision 202).
  * - `readiness`: a route matched as ungated during start-up (Decision 199).
  * - `watcher`: `GET /metas` with the watcher down (Decision 216).
- * - `owed-phase`: a 2xx body whose owed phases follow the owed-phase rule
- *   (0.21.0 spec, Decisions 284(b) and 289).
+ * - `unknown-meta`: `POST /synthesize` for a path that is not a meta
+ *   answers 404 (0.21.0 spec, #247; Decisions 225, 251(a)).
+ * - `body`: a 2xx body that changed only at listed paths, each under the
+ *   0.21.0 item that allows it ({@link BodyChange}; Decisions 270, 289).
  */
 export type DepartureItem =
   | 'error-body'
@@ -23,7 +25,23 @@ export type DepartureItem =
   | 'decode'
   | 'readiness'
   | 'watcher'
-  | 'owed-phase';
+  | 'unknown-meta'
+  | 'body';
+
+/**
+ * The 0.21.0 item that allows a changed path in a 2xx body.
+ *
+ * - `owed-phase`: owed phases follow the owed-phase rule (Decisions
+ *   284(b), 289).
+ * - `error-code`: `GET /metas` items' `errorCode` (Decision 234).
+ * - `input-status`: `/preview`'s `inputStatus` fields (Decision 259).
+ * - `ranking`: the order of owed metas: failed metas last (Decision
+ *   283(a)), then a staleness tie broken by meta path (#264, Decision 294).
+ *
+ * A path may be listed under more than one item when several changed it.
+ */
+export type BodyChange =
+  'owed-phase' | 'error-code' | 'input-status' | 'ranking';
 
 /** One approved departure. */
 export interface WireDeparture {
@@ -36,21 +54,40 @@ export interface WireDeparture {
   /** The `code` of the new error body (error statuses only). */
   code?: string;
   /**
-   * A 2xx body that changed (`owed-phase`): the dotted paths whose values
-   * differ from 0.19.0. Every other part of the body is unchanged.
+   * A 2xx body that changed (`body`): the dotted paths whose values differ
+   * from 0.19.0, by the item that allows each. `*` matches every array
+   * index. Every other part of the body is unchanged.
    */
-  changed?: readonly string[];
+  changed?: Readonly<Partial<Record<BodyChange, readonly string[]>>>;
 }
 
-/** An owed-phase departure: same 200, only `changed` differs. */
-const owedPhase = (
+/** A 2xx body departure: same 200, only the `changed` paths differ. */
+const body = (
   before: string,
-  changed: readonly string[],
-): WireDeparture => ({ before, item: 'owed-phase', status: 200, changed });
+  changed: Readonly<Partial<Record<BodyChange, readonly string[]>>>,
+): WireDeparture => ({ before, item: 'body', status: 200, changed });
 
 /** 0.19.0 retried `alpha-error`'s builder, which has no brief (#232). */
 const retriedBuilder =
   "alpha-error (a failed builder with no _builder) owed 'builder', band 2";
+
+/**
+ * 0.19.0's automatic layer: `alpha-error` first (band 2), then the
+ * architect-owing metas by staleness, ties in list order. 0.21.0 ranks
+ * it last (failed, owing the architect) and the tied metas by path.
+ */
+const automaticOrder = `${retriedBuilder}, listed first; ties in list order`;
+
+/** 0.19.0's `GET /metas` items had no `errorCode`. */
+const noErrorCode = 'items without errorCode';
+const errorCodes = ['metas.*.errorCode'];
+
+/** 0.19.0's `inputStatus` had no edit or child-content fields. */
+const noNewInputs = 'inputStatus without scopeEdited and childContentChanged';
+const newInputStatus = [
+  'inputStatus.scopeEdited',
+  'inputStatus.childContentChanged',
+];
 
 /** A departure to Fastify's request-validation 400. */
 const validation = (before: string): WireDeparture => ({
@@ -146,9 +183,45 @@ export const WIRE_DEPARTURES: Readonly<Partial<Record<string, WireDeparture>>> =
       status: 200,
     },
     // The owed-phase rule: no brief owes the architect (Decisions 284(b), 289).
-    status: owedPhase(`nextPhase: ${retriedBuilder}`, ['health.nextPhase']),
-    'queue empty': owedPhase(retriedBuilder, ['automatic']),
-    'queue pending and current': owedPhase(retriedBuilder, ['automatic']),
+    status: body(`nextPhase: ${retriedBuilder}`, {
+      'owed-phase': ['health.nextPhase'],
+    }),
+    // ...and the automatic layer is ranked failed-last, ties by path.
+    'queue empty': body(automaticOrder, {
+      'owed-phase': ['automatic'],
+      ranking: ['automatic'],
+    }),
+    'queue pending and current': body(automaticOrder, {
+      'owed-phase': ['automatic'],
+      ranking: ['automatic'],
+    }),
+    // GET /metas items gain errorCode (Decision 234); alpha-error's owed
+    // phase follows the rule there too (Decisions 258, 293).
+    listMetas: body(`${noErrorCode}; ${retriedBuilder}`, {
+      'error-code': errorCodes,
+      'owed-phase': ['metas.2.owedPhase'],
+    }),
+    'listMetas pathPrefix': body(noErrorCode, { 'error-code': errorCodes }),
+    'listMetas hasError': body(`${noErrorCode}; ${retriedBuilder}`, {
+      'error-code': errorCodes,
+      'owed-phase': ['metas.0.owedPhase'],
+    }),
+    'listMetas locked': body(noErrorCode, { 'error-code': errorCodes }),
+    'listMetas disabled': body(noErrorCode, { 'error-code': errorCodes }),
+    // /preview's inputStatus gains two fields (Decision 259).
+    'preview targeted': body(noNewInputs, {
+      'input-status': newInputStatus,
+    }),
+    'preview corpus-wide': body(noNewInputs, {
+      'input-status': newInputStatus,
+    }),
+    // #247: a path that is not a meta is not queued (Decision 225).
+    'synthesize unknown meta': {
+      before: "202 { status: 'queued', owedPhase: null }",
+      item: 'unknown-meta',
+      status: 404,
+      code: 'META_NOT_FOUND',
+    },
     'listMetas watcher unreachable': {
       before: '500 INTERNAL_ERROR with the raw cause',
       item: 'watcher',

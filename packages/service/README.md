@@ -56,11 +56,11 @@ jeeves-meta service install --config /path/to/jeeves-meta/config.json
 
 | Method | Path | Description |
 | --- | --- | --- |
-| GET | `/status` | Service health, queue state, dependency checks, phase-state summary. Meta counts come from the last meta list (at most 60 s old, refreshed in the background), so the check never waits on a corpus walk. |
-| GET | `/metas` | List metas with summary stats and per-meta projection. Response includes `phaseState` and `owedPhase` per meta. |
-| GET | `/metas/:path` | Full detail for a single meta, with optional archive history. Response includes `phaseState`, `owedPhase` and `crossRefs`. |
-| GET | `/preview` | Dry-run: preview inputs for next synthesis |
-| POST | `/synthesize` | Enqueue synthesis (stalest or specific path) |
+| GET | `/status` | Service health, queue state, dependency checks, phase-state summary. Meta counts and `nextPhase` come from the last meta list (at most 60 s old, refreshed in the background), so the check never waits on a corpus walk; right after a write, one call can trail `GET /metas` and `GET /queue` until that refresh lands. |
+| GET | `/metas` | List metas with summary stats and per-meta projection. Each item includes the stored `phaseState`, the `owedPhase` the owed-phase rule gives it, and `errorCode` (`_error.code`, or `null`); `errorCode=<code>` filters by an exact code. |
+| GET | `/metas/:path` | Full detail for a single meta, with optional archive history. Response includes the stored `phaseState`, the rule's `owedPhase` and `crossRefs`. |
+| GET | `/preview` | Forecast for the next synthesis (the status routes `GET /metas`, `GET /metas/:path`, `GET /queue` and `GET /status` all take `owedPhase` from the same owed-phase rule): runs change detection and the owed-phase rule without saving anything. It can differ from `/queue`, `/status` and `GET /metas` only by changes not yet detected, which `inputStatus` and `architectInvalidators` name. Without `path`, it names the meta the scheduler would pick next (a dry run of its selection) |
+| POST | `/synthesize` | Enqueue a manual synthesis: a given path (404 if it has no `meta.json`; a rejected meta is lifted and owes the architect), or else the meta the scheduler would pick next |
 | POST | `/synthesize/abort` | Abort the currently running synthesis |
 | POST | `/seed` | Create `.meta/` directory + meta.json (optional `crossRefs`, `steer`) |
 | POST | `/unlock` | Remove `.lock` file from a meta entity |
@@ -80,7 +80,7 @@ Every non-2xx response is Fastify's standard body, `{ statusCode, code?, error, 
 | `code` | Status | When |
 | --- | --- | --- |
 | `META_INVALID_JSONPATH` | 400 | `GET /config?path=` with a JSONPath that cannot be evaluated |
-| `META_NOT_FOUND` | 404 | No meta at the path given to `GET`/`PATCH /metas/:path` or `GET /preview` |
+| `META_NOT_FOUND` | 404 | No meta at the path given to `GET`/`PATCH /metas/:path`, `GET /preview` or `POST /synthesize` (for `POST /synthesize`, no `.meta/meta.json` on disk) |
 | `META_ALREADY_EXISTS` | 409 | `POST /seed` where a `.meta/` already exists |
 | `META_NOT_LOCKED` | 409 | `POST /unlock` with no lock file |
 | `META_CONFIG_UNAVAILABLE` | 500 | `POST /config/apply` on a service started without a config file |

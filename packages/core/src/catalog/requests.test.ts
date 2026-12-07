@@ -25,6 +25,12 @@ describe('metasQuerySchema', () => {
     ).toEqual({ hasError: true, locked: false, staleHours: 2.5 });
   });
 
+  it('passes errorCode through as an exact string (Decision 234)', () => {
+    expect(
+      metasQuerySchema.parse({ errorCode: 'EMPTY_BRIEF_REJECTED' }),
+    ).toEqual({ errorCode: 'EMPTY_BRIEF_REJECTED' });
+  });
+
   it.each([
     { hasError: 'yes' },
     { staleHours: 'abc' },

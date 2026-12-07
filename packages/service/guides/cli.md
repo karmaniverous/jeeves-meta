@@ -39,11 +39,11 @@ Show full detail for a single meta entity, including scope info and staleness sc
 
 ## `jeeves-meta preview [--path <path>]`
 
-Dry-run: preview inputs for the next synthesis cycle without running any LLM calls. Shows scope files, delta files, architect trigger reasons, and token estimates.
+Forecast: preview the next synthesis and its inputs without running any LLM calls or saving anything. It applies changes the scheduler has not detected yet, so it can differ from `list` and `queue` by exactly those. Shows scope files, delta files, architect trigger reasons, and token estimates.
 
 ## `jeeves-meta synthesize [--path <path>]`
 
-Enqueue a synthesis. If `--path` is provided, that specific meta is enqueued with priority. Otherwise, the stalest candidate is discovered and enqueued.
+Enqueue a synthesis. If `--path` is provided, that specific meta is enqueued with priority; a path with no `.meta/meta.json` fails with `META_NOT_FOUND` (404), and a meta rejected for repeated empty briefs is lifted and owes the architect. Otherwise, the meta the scheduler would pick next is selected and enqueued.
 
 ## `jeeves-meta seed <path>`
 

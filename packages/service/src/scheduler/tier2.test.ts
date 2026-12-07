@@ -97,7 +97,12 @@ const run = (candidates: PhaseCandidateInput[]) =>
 describe('scanTier2', () => {
   it('persists baselines and bumps _generatedAt on a quiet pre-0.21 meta', async () => {
     const quiet = meta('quiet', built());
-    expect(await run([quiet])).toEqual({ hit: null, wrote: true });
+    expect(await run([quiet])).toEqual({
+      hit: null,
+      hitMeta: null,
+      wrote: true,
+      timedOut: false,
+    });
     const after = read(quiet);
     expect(after._inputs?.architect?.attemptedAt).toBe(OLD);
     expect(after._inputs?.builder?.startedAt).toBe(OLD);
@@ -145,7 +150,12 @@ describe('scanTier2', () => {
     const locked = meta('locked', built({ _structureHash: 'x' }));
     acquireLock(locked.node.metaPath);
     try {
-      expect(await run([locked])).toEqual({ hit: null, wrote: false });
+      expect(await run([locked])).toEqual({
+        hit: null,
+        hitMeta: null,
+        wrote: false,
+        timedOut: false,
+      });
     } finally {
       releaseLock(locked.node.metaPath);
     }
@@ -172,6 +182,11 @@ describe('scanTier2', () => {
       'owed',
       built({ _phaseState: { ...fresh, critic: 'pending' } }),
     );
-    expect(await run([owed])).toEqual({ hit: null, wrote: false });
+    expect(await run([owed])).toEqual({
+      hit: null,
+      hitMeta: null,
+      wrote: false,
+      timedOut: false,
+    });
   });
 });

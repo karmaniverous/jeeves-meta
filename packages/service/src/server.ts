@@ -8,6 +8,7 @@ import Fastify, { type FastifyBaseLogger } from 'fastify';
 import type { Logger } from 'pino';
 
 import { MetaNotReady } from './api/errors.js';
+import { REQUEST_TIMEOUT_MS } from './constants.js';
 import { registerRoutes, type RouteDeps } from './routes/index.js';
 
 /** Routes served while the service is starting (matched route URLs). */
@@ -36,7 +37,7 @@ export function createServer(options: ServerOptions) {
   // Fastify 5 requires `loggerInstance` for external pino loggers
   const app = Fastify({
     loggerInstance: options.logger as unknown as FastifyBaseLogger,
-    requestTimeout: 30_000,
+    requestTimeout: REQUEST_TIMEOUT_MS,
   });
 
   // Readiness gate (Decision 199): 503 META_NOT_READY while starting,

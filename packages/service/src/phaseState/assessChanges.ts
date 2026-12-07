@@ -143,6 +143,22 @@ export function assessChanges(
   };
 }
 
+/**
+ * The phase state of a lifted rejection: the architect pending, a fresh
+ * builder or critic stale behind it (Decision 244). Shared with a manual
+ * trigger's lift (Decision 254).
+ *
+ * @param stored - The rejected meta's stored phase state.
+ * @returns The lifted phase state.
+ */
+export function liftedPhaseState(stored: PhaseState): PhaseState {
+  return enforceInvariant({
+    architect: 'pending',
+    builder: stored.builder === 'fresh' ? 'stale' : stored.builder,
+    critic: stored.critic === 'fresh' ? 'stale' : stored.critic,
+  });
+}
+
 /** Lift a rejected meta when anything it ran with changed. */
 function assessRejected(
   stored: PhaseState,
@@ -172,11 +188,7 @@ function assessRejected(
     };
   }
   return {
-    phaseState: enforceInvariant({
-      architect: 'pending',
-      builder: stored.builder === 'fresh' ? 'stale' : stored.builder,
-      critic: stored.critic === 'fresh' ? 'stale' : stored.critic,
-    }),
+    phaseState: liftedPhaseState(stored),
     architectChanges,
     builderChanges: builderSide,
     lifted: true,

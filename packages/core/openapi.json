@@ -527,6 +527,15 @@
           },
           {
             "in": "query",
+            "name": "errorCode",
+            "schema": {
+              "description": "Only metas whose _error.code is exactly this.",
+              "type": "string"
+            },
+            "description": "Only metas whose _error.code is exactly this."
+          },
+          {
+            "in": "query",
             "name": "fields",
             "schema": {
               "description": "Comma-separated fields to return for each meta.",
@@ -645,6 +654,12 @@
                           },
                           "hasError": {
                             "type": "boolean"
+                          },
+                          "errorCode": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
                           },
                           "locked": {
                             "type": "boolean"
@@ -1497,6 +1512,12 @@
                             },
                             "crossRefContentChanged": {
                               "type": "boolean"
+                            },
+                            "scopeEdited": {
+                              "type": "boolean"
+                            },
+                            "childContentChanged": {
+                              "type": "boolean"
                             }
                           },
                           "required": [
@@ -1505,7 +1526,9 @@
                             "architectChanged",
                             "criticChanged",
                             "crossRefsDeclChanged",
-                            "crossRefContentChanged"
+                            "crossRefContentChanged",
+                            "scopeEdited",
+                            "childContentChanged"
                           ],
                           "additionalProperties": false
                         },

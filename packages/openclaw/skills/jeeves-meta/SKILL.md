@@ -42,19 +42,19 @@ Full detail for a single meta, with optional archive history. Includes `phaseSta
 
 ### meta_preview
 
-Dry-run for the next synthesis candidate. Shows scope files, delta files, architect trigger reasons, steer status, structure changes, and the phase that would execute next — without running any LLM calls. Includes `phaseState`, `owedPhase` (the phase that would run), `inputStatus` (informational flags: structureHash, steerChanged, architectChanged, criticChanged, crossRefsDeclChanged, crossRefContentChanged), and `architectInvalidators` (list of reasons architect was triggered, e.g. `structureHash`, `steer`, `_crossRefs`, `firstRun`, `architectEvery`). Use before `meta_trigger` to understand what will happen.
+Forecast for the next synthesis candidate: it runs change detection and the owed-phase rule without saving anything, so it can differ from `meta_list` and `meta_queue` only by changes the scheduler has not detected yet. Shows scope files, delta files, architect trigger reasons, steer status, structure changes, and the phase that would execute next — without running any LLM calls. Includes `phaseState`, `owedPhase` (the phase that would run), `inputStatus` (informational flags: structureHash, steerChanged, architectChanged, criticChanged, crossRefsDeclChanged, crossRefContentChanged, scopeEdited, childContentChanged; the last two report an own scope file edited, or a child's content changed, since the last build), and `architectInvalidators` (list of reasons architect was triggered, e.g. `structureHash`, `steer`, `_crossRefs`, `firstRun`, `architectEvery`, `rejectionLifted` when a change lifted a rejected meta, `failedRetry` when a failed architect is retried, or `pending` when an earlier change or a manual trigger left the architect pending). Use before `meta_trigger` to understand what will happen.
 
 **Parameters:**
 
-- `path` (optional): Specific `.meta/` or owner directory path. If omitted, previews the stalest candidate.
+- `path` (optional): Specific `.meta/` or owner directory path. If omitted, previews the meta the scheduler would pick next.
 
 ### meta_trigger
 
-Enqueue a synthesis for a specific meta or the next-stalest candidate. The synthesis runs asynchronously in the service queue; the tool returns immediately with the queue position. Only one phase runs per tick (the owed phase). Includes `owedPhase` in the response showing which phase will execute.
+Enqueue a synthesis for a specific meta or the meta the scheduler would pick next. The synthesis runs asynchronously in the service queue; the tool returns immediately with the queue position. Only one phase runs per tick (the owed phase). Includes `owedPhase` in the response showing which phase will execute. A path with no `.meta/meta.json` fails with `META_NOT_FOUND` (404) and queues nothing. A meta rejected for repeated empty architect briefs is lifted by a trigger: its error is cleared and it is queued with `owedPhase: architect`.
 
 **Parameters:**
 
-- `path` (optional): Specific `.meta/` or owner directory path. If omitted, synthesizes the stalest candidate.
+- `path` (optional): Specific `.meta/` or owner directory path. If omitted, synthesizes the meta the scheduler would pick next.
 
 ### meta_seed
 
@@ -442,8 +442,8 @@ The service exposes these endpoints (default port 1938):
 | GET | `/metas` | List metas with filtering and field projection |
 | GET | `/metas/:path` | Single meta detail with optional archive |
 | PATCH | `/metas/:path` | Update user-settable reserved properties |
-| GET | `/preview` | Dry-run next synthesis candidate |
-| POST | `/synthesize` | Enqueue synthesis (stalest or specific path) |
+| GET | `/preview` | Forecast for the next synthesis candidate (saves nothing) |
+| POST | `/synthesize` | Enqueue synthesis (a specific path, or the scheduler's next pick) |
 | POST | `/synthesize/abort` | Abort the currently running synthesis |
 | POST | `/seed` | Create `.meta/` directory + meta.json |
 | POST | `/unlock` | Remove `.lock` file from a meta entity |

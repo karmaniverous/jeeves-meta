@@ -70,13 +70,18 @@ export interface MetaListResult {
  * scan+dedup+enrich logic across the codebase. All enrichment comes from
  * reading meta.json on disk (the canonical source).
  *
+ * Staleness is measured against one clock reading for the whole scan, so
+ * metas with the same `_generatedAt` tie exactly (#264).
+ *
  * @param config - Validated synthesis config.
  * @param watcher - Watcher HTTP client for discovery.
+ * @param now - The clock reading (epoch ms); defaults to the scan's start.
  * @returns Enriched meta list with summary statistics and ownership tree.
  */
 export async function listMetas(
   config: MetaConfig,
   watcher: WatcherClient,
+  now: number = Date.now(),
 ): Promise<MetaListResult> {
   // Step 1: Discover deduplicated meta paths via watcher walk
   const metaPaths = await discoverMetas(watcher);
@@ -109,7 +114,7 @@ export async function listMetas(
       stalenessSeconds = MAX_STALENESS_SECONDS;
     } else {
       const genAt = new Date(meta._generatedAt!).getTime();
-      stalenessSeconds = Math.max(0, Math.floor((Date.now() - genAt) / 1000));
+      stalenessSeconds = Math.max(0, Math.floor((now - genAt) / 1000));
     }
 
     // Tokens

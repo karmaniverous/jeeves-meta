@@ -57,7 +57,7 @@ jeeves-meta start --config /path/to/jeeves-meta/config.json
 jeeves-meta status                    # service health + queue state
 jeeves-meta list                      # list all metas with summary
 jeeves-meta detail <path>             # full detail for a single meta
-jeeves-meta preview                   # dry-run next synthesis
+jeeves-meta preview                   # forecast the next synthesis
 jeeves-meta synthesize                # enqueue synthesis
 jeeves-meta seed <path>               # create .meta/ for a new path
 jeeves-meta unlock <path>             # remove stale .lock file
@@ -76,7 +76,7 @@ Install the plugin package. Twelve tools become available to the agent:
 - `meta_list` — list metas with summary stats and filtering
 - `meta_detail` — full detail for a single meta with optional archive history
 - `meta_trigger` — manually trigger synthesis (enqueues work)
-- `meta_preview` — dry-run showing what inputs would be gathered
+- `meta_preview` — forecast of the next synthesis and the inputs it would use, saving nothing
 - `meta_seed` — create `.meta/` directory for a new path (with optional cross-refs and steer)
 - `meta_unlock` — remove stale `.lock` from a meta entity
 - `meta_queue` — queue management: list pending, clear queue, abort current synthesis

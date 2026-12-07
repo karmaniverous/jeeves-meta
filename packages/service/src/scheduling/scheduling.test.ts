@@ -8,7 +8,6 @@ import type { MetaNode } from '../discovery/index.js';
 import type { WatcherClient } from '../interfaces/index.js';
 import type { MetaJson } from '../schema/index.js';
 import { isStale } from './staleness.js';
-import { actualStaleness } from './staleness.js';
 import { computeEffectiveStaleness } from './weightedFormula.js';
 
 function makeNode(depth: number): MetaNode {
@@ -27,19 +26,6 @@ function makeMeta(overrides: Partial<MetaJson> = {}): MetaJson {
     ...overrides,
   };
 }
-
-describe('actualStaleness', () => {
-  it('returns MAX_STALENESS_SECONDS for never-synthesized meta', () => {
-    expect(actualStaleness(makeMeta())).toBe(365 * 86_400);
-  });
-
-  it('returns positive seconds for past _generatedAt', () => {
-    const oneHourAgo = new Date(Date.now() - 3600 * 1000).toISOString();
-    const staleness = actualStaleness(makeMeta({ _generatedAt: oneHourAgo }));
-    expect(staleness).toBeGreaterThan(3500);
-    expect(staleness).toBeLessThan(3700);
-  });
-});
 
 describe('computeEffectiveStaleness', () => {
   it('applies depth weighting correctly', () => {

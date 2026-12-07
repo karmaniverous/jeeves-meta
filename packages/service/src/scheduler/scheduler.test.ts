@@ -216,7 +216,9 @@ describe('Scheduler Tier 2', () => {
     await tick();
     expect(scanTier2).toHaveBeenCalled();
     expect(cache.invalidate).toHaveBeenCalled();
-    expect(queue.getState().items.map((e) => e.path)).toEqual(['j:/a/.meta']);
+    expect(queue.items.map((e) => [e.path, e.origin])).toEqual([
+      ['j:/a/.meta', 'scheduled'],
+    ]);
   });
 
   it('leaves the cache alone when Tier 2 wrote nothing', async () => {
