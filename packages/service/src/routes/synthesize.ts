@@ -98,9 +98,13 @@ export function createSynthesizeHandlers(
         let found: Targeted = { owedPhase: null };
         try {
           found = await detectTargeted(targetPath, deps);
-        } catch {
-          // A malformed meta.json, or the watcher unavailable: queue it;
-          // its phase is resolved when it runs.
+        } catch (err) {
+          // A malformed meta.json, the watcher unavailable, or a failed
+          // write: queue it; its phase is resolved when it runs.
+          logger.warn(
+            { err, path: targetPath },
+            'Change detection failed for a manual trigger; queued anyway',
+          );
         }
 
         // Read, and owing nothing: fully fresh (a meta with no brief always

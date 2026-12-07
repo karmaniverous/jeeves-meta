@@ -50,7 +50,7 @@ Forecast for the next synthesis candidate: it runs change detection and the owed
 
 ### meta_trigger
 
-Enqueue a synthesis for a specific meta or the next-stalest candidate. The synthesis runs asynchronously in the service queue; the tool returns immediately with the queue position. Only one phase runs per tick (the owed phase). Includes `owedPhase` in the response showing which phase will execute. A path with no `.meta/meta.json` fails with `META_NOT_FOUND` (404) and queues nothing. A meta rejected for repeated empty architect briefs is lifted by a trigger: its error is cleared and it is queued with `owedPhase: architect`.
+Enqueue a synthesis for a specific meta or the meta the scheduler would pick next. The synthesis runs asynchronously in the service queue; the tool returns immediately with the queue position. Only one phase runs per tick (the owed phase). Includes `owedPhase` in the response showing which phase will execute. A path with no `.meta/meta.json` fails with `META_NOT_FOUND` (404) and queues nothing. A meta rejected for repeated empty architect briefs is lifted by a trigger: its error is cleared and it is queued with `owedPhase: architect`.
 
 **Parameters:**
 
@@ -443,7 +443,7 @@ The service exposes these endpoints (default port 1938):
 | GET | `/metas/:path` | Single meta detail with optional archive |
 | PATCH | `/metas/:path` | Update user-settable reserved properties |
 | GET | `/preview` | Forecast for the next synthesis candidate (saves nothing) |
-| POST | `/synthesize` | Enqueue synthesis (stalest or specific path) |
+| POST | `/synthesize` | Enqueue synthesis (a specific path, or the scheduler's next pick) |
 | POST | `/synthesize/abort` | Abort the currently running synthesis |
 | POST | `/seed` | Create `.meta/` directory + meta.json |
 | POST | `/unlock` | Remove `.lock` file from a meta entity |

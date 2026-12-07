@@ -6,6 +6,8 @@
  * @module phaseState/inputStatus
  */
 
+import type { MetaResponse } from '@karmaniverous/jeeves-meta-core';
+
 import {
   getDefaultArchitectPrompt,
   getDefaultCriticPrompt,
@@ -13,19 +15,11 @@ import {
 import type { MetaJson } from '../schema/index.js';
 import type { ChangeDetection } from './detectChanges.js';
 
-/** Informational input status for a meta. */
-export interface InputStatus {
-  structureHash: string;
-  steerChanged: boolean;
-  architectChanged: boolean;
-  criticChanged: boolean;
-  crossRefsDeclChanged: boolean;
-  crossRefContentChanged: boolean;
-  /** An own scope file changed since the last build or attempt. */
-  scopeEdited: boolean;
-  /** A child's `_content` changed since the last build. */
-  childContentChanged: boolean;
-}
+/** A `/preview` detail body (not the nothing-stale message). */
+type PreviewDetail = Exclude<MetaResponse<'preview'>, { message: string }>;
+
+/** Informational input status for a meta: core's preview schema. */
+export type InputStatus = PreviewDetail['inputStatus'];
 
 /**
  * Whether a persisted prompt snapshot differs from the current prompt.

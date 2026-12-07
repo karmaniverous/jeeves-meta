@@ -111,6 +111,8 @@ describe('POST /synthesize with a path', () => {
     expect(status).toBe(202);
     expect(body).toMatchObject({ status: 'queued', owedPhase: null });
     expect(origins()).toEqual(['manual']);
+    // The failure is logged, not swallowed.
+    expect(vi.mocked(logger.warn)).toHaveBeenCalledTimes(1);
   });
 
   it('persists baselines, as Tier 2 does, even when it skips', async () => {

@@ -40,7 +40,11 @@ A meta whose `_builder` is missing or holds only whitespace (an empty brief stor
 
 ## Status surfaces agree
 
-`GET /metas` and `GET /metas/:path` now take `owedPhase` from the same owed-phase rule as `GET /status` and `GET /queue`, so the four report the same owed phase for the same meta ([#248](https://github.com/karmaniverous/jeeves-meta/issues/248)). `phaseState` still shows the stored state: a failed phase reads `failed` there, while `owedPhase` names the phase that will be retried. `GET /status` answers from the last meta list without waiting for a refresh, so for one call after a write it can trail the others. `GET /preview` is a forecast: it also applies changes not yet detected, and names them.
+`GET /metas` and `GET /metas/:path` now take `owedPhase` from the same owed-phase rule as `GET /status` and `GET /queue`, so the four report the same owed phase for the same meta ([#248](https://github.com/karmaniverous/jeeves-meta/issues/248)). `phaseState` still shows the stored state: a failed phase reads `failed` there, while `owedPhase` names the phase that will be retried. `GET /status` answers from the last meta list without waiting for a refresh, so for one call after a write it can trail the others. `GET /preview` is a forecast: it also applies changes not yet detected, and names them. Its `phaseState` is the forecast's: a failed phase that will be retried reads `pending` there, where 0.20 showed `failed`.
+
+## Failing metas rank last
+
+A meta whose last run failed (it still has an `_error`) now ranks after every meta that did not, whatever its phase, so one failing meta can no longer hold the scheduler on every tick. Metas tied on staleness rank by path. `GET /status` (`nextPhase`), `GET /queue` (`automatic`) and the scheduler use the same order.
 
 ## `errorCode` on `GET /metas`
 
