@@ -13,6 +13,10 @@ body = """
 {% else %}\
     ## [unreleased]
 {% endif %}\
+{% set release_commits = commits | filter(attribute="group", value="<!-- 99 -->Release") %}\
+{% if release_commits | length == commits | length %}
+No changes to this package.
+{% endif %}\
 {% for group, commits in commits | group_by(attribute="group") %}\
 {% if group != "<!-- 99 -->Release" %}
     ### {{ group | striptags | trim | upper_first }}
@@ -55,9 +59,9 @@ commit_parsers = [
     { message = "^style", group = "<!-- 5 -->🎨 Styling" },
     { message = "^test", group = "<!-- 6 -->🧪 Testing" },
     { message = "^chore\\(release\\)", skip = true },
-    # release-it's release commit: kept so a release with no other change still
-    # gets its section, but the body template does not list it.
-    { message = "^chore: release ", group = "<!-- 99 -->Release" },
+    # release-it's release commit (`chore: release <name> v<version>`): kept so a
+    # release with no other change still gets its section, but not listed.
+    { message = "^chore: release @karmaniverous/\\S+ v[0-9]", group = "<!-- 99 -->Release" },
     { message = "^chore\\(deps.*\\)", group = "<!-- 8 -->📦 Dependencies" },
     { message = "^chore|^ci", group = "<!-- 7 -->⚙️ Miscellaneous Tasks" },
     { message = "^revert", group = "<!-- 9 -->◀️ Revert" },

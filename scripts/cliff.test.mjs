@@ -7,7 +7,8 @@
  * commit per version, one version with no other change) and one
  * `chore(deps)` commit (with the branch prefix the commit hook adds), then
  * runs that package's own release-it commands. Release commits keep their
- * version's section but are not listed.
+ * version's section but are not listed; a version with no other change says
+ * so. A hand-written commit that merely starts `chore: release` is listed.
  *
  * The guarantee covers commits under `packages/<pkg>/`, which is all a
  * package's `cliff.toml` reads (`include_paths`): a release whose only change
@@ -65,8 +66,8 @@ function runHook(command, version, cwd) {
  * Each release is a tagged `chore: release …` commit, as release-it makes
  * it. Returns the package directory.
  */
-function dependencyOnlyRelease(dir, name) {
-  const repo = path.join(tmp, dir);
+function dependencyOnlyRelease(dir, name, repoName = dir) {
+  const repo = path.join(tmp, repoName);
   const pkgDir = path.join(repo, 'packages', dir);
   fs.mkdirSync(pkgDir, { recursive: true });
   fs.copyFileSync(
@@ -111,15 +112,37 @@ describe('a dependency-only release', () => {
       const section = changelog.split(/^## \[0\.1\.1\]/mu)[0];
       assert.match(section, /^### 📦 Dependencies$/mu);
       assert.match(section, /^- \*\(deps\)\* Update zod to \^4\.1\.0$/mu);
-      // A release with no change but its release commit keeps its section;
-      // no release commit is listed anywhere.
+      assert.doesNotMatch(section, /No changes to this package/u);
+      // A release with no change but its release commit keeps its section,
+      // which says so; no release commit is listed anywhere.
       assert.match(changelog, /^## \[0\.1\.1\] - \d{4}-\d{2}-\d{2}$/mu);
+      const releaseOnly = changelog
+        .split(/^## \[0\.1\.1\][^\n]*\n/mu)[1]
+        .split(/^## \[0\.1\.0\]/mu)[0];
+      assert.equal(releaseOnly.trim(), 'No changes to this package.');
       assert.match(changelog, /^## \[0\.1\.0\] - \d{4}-\d{2}-\d{2}$/mu);
       assert.doesNotMatch(changelog, /Release @karmaniverous|chore: release/u);
 
       const notes = runHook(release.github.releaseNotes, '0.2.0', pkgDir);
       assert.match(notes, /^### 📦 Dependencies$/mu);
       assert.match(notes, /Update zod to \^4\.1\.0/u);
+    });
+
+    it(`lists a hand-written commit starting "chore: release" in ${dir}`, () => {
+      const pkgDir = dependencyOnlyRelease(dir, pkg.name, `${dir}-manual`);
+      fs.writeFileSync(path.join(pkgDir, 'README.md'), '# Release checklist\n');
+      git(pkgDir, 'add', '-A');
+      git(
+        pkgDir,
+        'commit',
+        '-q',
+        '-m',
+        '[256] chore: release checklist in the README',
+      );
+
+      const notes = runHook(release.github.releaseNotes, '0.2.0', pkgDir);
+      assert.match(notes, /^### ⚙️ Miscellaneous Tasks$/mu);
+      assert.match(notes, /^- Release checklist in the README$/mu);
     });
   }
 });
