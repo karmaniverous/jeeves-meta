@@ -2,9 +2,12 @@
  * Tests for each package's git-cliff config (#252), run with `node --test`.
  * A release whose only change is a dependency update must still get a
  * `## [<version>]` CHANGELOG section and non-empty release notes. Each case
- * builds a throwaway repository holding one package's `cliff.toml`, a
- * release tag and one `chore(deps)` commit (with the branch prefix the
- * commit hook adds), then runs that package's own release-it commands.
+ * builds a throwaway repository holding one package's `cliff.toml`, its
+ * release history as release-it leaves it (a tagged `chore: release …`
+ * commit per version, one version with no other change) and one
+ * `chore(deps)` commit (with the branch prefix the commit hook adds), then
+ * runs that package's own release-it commands. Release commits keep their
+ * version's section but are not listed.
  *
  * The guarantee covers commits under `packages/<pkg>/`, which is all a
  * package's `cliff.toml` reads (`include_paths`): a release whose only change
@@ -57,10 +60,12 @@ function runHook(command, version, cwd) {
 }
 
 /**
- * A repository with `packages/<dir>` released at 0.1.0 and then changed
- * only by a dependency update. Returns the package directory.
+ * A repository with `packages/<dir>` released at 0.1.0, released again at
+ * 0.1.1 with no other change, then changed only by a dependency update.
+ * Each release is a tagged `chore: release …` commit, as release-it makes
+ * it. Returns the package directory.
  */
-function dependencyOnlyRelease(dir) {
+function dependencyOnlyRelease(dir, name) {
   const repo = path.join(tmp, dir);
   const pkgDir = path.join(repo, 'packages', dir);
   fs.mkdirSync(pkgDir, { recursive: true });
@@ -72,8 +77,13 @@ function dependencyOnlyRelease(dir) {
   fs.writeFileSync(manifest, '{"dependencies":{"zod":"^4.0.0"}}\n');
   git(repo, 'init', '-q');
   git(repo, 'add', '-A');
-  git(repo, 'commit', '-q', '-m', 'feat: first release');
-  git(repo, 'tag', `${dir}/0.1.0`);
+  git(repo, 'commit', '-q', '-m', 'feat: first feature');
+  for (const version of ['0.1.0', '0.1.1']) {
+    fs.writeFileSync(path.join(pkgDir, 'VERSION'), `${version}\n`);
+    git(repo, 'add', '-A');
+    git(repo, 'commit', '-q', '-m', `chore: release ${name} v${version}`);
+    git(repo, 'tag', `${dir}/${version}`);
+  }
   fs.writeFileSync(manifest, '{"dependencies":{"zod":"^4.1.0"}}\n');
   git(repo, 'commit', '-q', '-am', '[256] chore(deps): update zod to ^4.1.0');
   return pkgDir;
@@ -87,7 +97,7 @@ describe('a dependency-only release', () => {
     const release = pkg['release-it'];
 
     it(`gets a CHANGELOG section and release notes in ${dir}`, () => {
-      const pkgDir = dependencyOnlyRelease(dir);
+      const pkgDir = dependencyOnlyRelease(dir, pkg.name);
 
       const changelogCommand = release.hooks['before:npm:release'].find((c) =>
         c.startsWith('npx git-cliff '),
@@ -98,9 +108,14 @@ describe('a dependency-only release', () => {
         'utf8',
       );
       assert.match(changelog, /^## \[0\.2\.0\] - \d{4}-\d{2}-\d{2}$/mu);
-      const section = changelog.split(/^## \[0\.1\.0\]/mu)[0];
+      const section = changelog.split(/^## \[0\.1\.1\]/mu)[0];
       assert.match(section, /^### 📦 Dependencies$/mu);
       assert.match(section, /^- \*\(deps\)\* Update zod to \^4\.1\.0$/mu);
+      // A release with no change but its release commit keeps its section;
+      // no release commit is listed anywhere.
+      assert.match(changelog, /^## \[0\.1\.1\] - \d{4}-\d{2}-\d{2}$/mu);
+      assert.match(changelog, /^## \[0\.1\.0\] - \d{4}-\d{2}-\d{2}$/mu);
+      assert.doesNotMatch(changelog, /Release @karmaniverous|chore: release/u);
 
       const notes = runHook(release.github.releaseNotes, '0.2.0', pkgDir);
       assert.match(notes, /^### 📦 Dependencies$/mu);

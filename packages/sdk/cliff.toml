@@ -13,7 +13,8 @@ body = """
 {% else %}\
     ## [unreleased]
 {% endif %}\
-{% for group, commits in commits | group_by(attribute="group") %}
+{% for group, commits in commits | group_by(attribute="group") %}\
+{% if group != "<!-- 99 -->Release" %}
     ### {{ group | striptags | trim | upper_first }}
     {% for commit in commits %}
         - {% if commit.scope %}*({{ commit.scope }})* {% endif %}\
@@ -28,6 +29,7 @@ body = """
 
             {% endif %}\
     {% endfor %}
+{% endif %}\
 {% endfor %}
 """
 trim = true
@@ -53,6 +55,9 @@ commit_parsers = [
     { message = "^style", group = "<!-- 5 -->🎨 Styling" },
     { message = "^test", group = "<!-- 6 -->🧪 Testing" },
     { message = "^chore\\(release\\)", skip = true },
+    # release-it's release commit: kept so a release with no other change still
+    # gets its section, but the body template does not list it.
+    { message = "^chore: release ", group = "<!-- 99 -->Release" },
     { message = "^chore\\(deps.*\\)", group = "<!-- 8 -->📦 Dependencies" },
     { message = "^chore|^ci", group = "<!-- 7 -->⚙️ Miscellaneous Tasks" },
     { message = "^revert", group = "<!-- 9 -->◀️ Revert" },
