@@ -102,4 +102,24 @@ describe('rankPhaseCandidates', () => {
       ['failed-critic/.meta', true],
     ]);
   });
+
+  it('breaks a staleness tie by meta path, whatever the input order (#264)', () => {
+    const pending = {
+      architect: 'pending',
+      builder: 'stale',
+      critic: 'stale',
+    } as const;
+    const paths = ['c/.meta', 'a/.meta', 'b/.meta'];
+    for (const order of [paths, [...paths].reverse()]) {
+      const ranked = rankPhaseCandidates(
+        order.map((p) => candidate(p, pending, { actualStaleness: 100 })),
+        0,
+      );
+      expect(ranked.map((c) => c.node.metaPath)).toEqual([
+        'a/.meta',
+        'b/.meta',
+        'c/.meta',
+      ]);
+    }
+  });
 });

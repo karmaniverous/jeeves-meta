@@ -4,7 +4,7 @@
  * Selects the highest-priority ready phase across all metas.
  * Metas whose last sequence failed rank last (Decision 283); then priority:
  * critic (band 1) \> builder (band 2) \> architect (band 3). Tiebreak
- * within band: weighted staleness (§3.9).
+ * within band: weighted staleness (§3.9), then meta path (#264).
  *
  * @module phaseState/phaseScheduler
  */
@@ -19,6 +19,12 @@ import {
   isFullyFresh,
 } from './phaseTransitions.js';
 import { isRejected, resolvePhaseState } from './resolvePhaseState.js';
+
+/** Order two nodes by meta path: the stable tiebreak (#264). */
+function byPath(a: MetaNode, b: MetaNode): number {
+  if (a.metaPath === b.metaPath) return 0;
+  return a.metaPath < b.metaPath ? -1 : 1;
+}
 
 /** Input for phase candidate selection (from listMetas entries). */
 export interface PhaseCandidateInput {
@@ -119,11 +125,14 @@ export function rankPhaseCandidates(
   });
 
   // Failed last, then band (ascending = critic first), then effective
-  // staleness (descending).
+  // staleness (descending), then meta path, so a tie ranks the same way
+  // on every call (#264).
   candidates.sort((a, b) => {
     if (a.failed !== b.failed) return a.failed ? 1 : -1;
     if (a.band !== b.band) return a.band - b.band;
-    return b.effectiveStaleness - a.effectiveStaleness;
+    if (a.effectiveStaleness !== b.effectiveStaleness)
+      return b.effectiveStaleness - a.effectiveStaleness;
+    return byPath(a.node, b.node);
   });
 
   return candidates;
@@ -164,6 +173,8 @@ export function selectAllTier2Candidates(
         !m.disabled &&
         (isFullyFresh(m.phaseState) || isRejected(m.meta, m.phaseState)),
     )
-    .sort((a, b) => b.actualStaleness - a.actualStaleness)
+    .sort(
+      (a, b) => b.actualStaleness - a.actualStaleness || byPath(a.node, b.node),
+    )
     .map((m) => ({ node: m.node, meta: m.meta }));
 }

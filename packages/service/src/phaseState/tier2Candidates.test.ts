@@ -79,4 +79,18 @@ describe('selectAllTier2Candidates', () => {
     ];
     expect(selectAllTier2Candidates(metas)).toEqual([]);
   });
+
+  it('breaks a staleness tie by meta path (#264)', () => {
+    const fresh = {
+      architect: 'fresh',
+      builder: 'fresh',
+      critic: 'fresh',
+    } as const;
+    const metas = ['b/.meta', 'a/.meta'].map((p) =>
+      candidate(p, fresh, { actualStaleness: 100 }),
+    );
+    expect(selectAllTier2Candidates(metas).map((c) => c.node.metaPath)).toEqual(
+      ['a/.meta', 'b/.meta'],
+    );
+  });
 });
