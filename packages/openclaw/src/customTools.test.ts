@@ -46,8 +46,21 @@ describe('request mapping', () => {
   });
 
   it('meta_list leaves out absent and empty values', async () => {
-    const { url } = await sent('meta_list', { pathPrefix: '', fields: [] });
+    const { url } = await sent('meta_list', {
+      pathPrefix: '',
+      filter: { errorCode: '' },
+      fields: [],
+    });
     expect(url).toBe(`${BASE}/metas`);
+  });
+
+  it('meta_list sends an errorCode filter as given (Decision 234)', async () => {
+    const { url } = await sent('meta_list', {
+      filter: { errorCode: 'EMPTY_BRIEF_REJECTED' },
+    });
+    expect(Object.fromEntries(new URL(url!).searchParams)).toEqual({
+      errorCode: 'EMPTY_BRIEF_REJECTED',
+    });
   });
 
   it('meta_detail encodes the path once and passes includeArchive', async () => {

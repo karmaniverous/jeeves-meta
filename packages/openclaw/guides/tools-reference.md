@@ -45,10 +45,10 @@ List metas with summary stats and per-meta projection.
 **Parameters:**
 
 - `pathPrefix` (string, optional) — filter by path prefix
-- `filter` (object, optional) — structured filter: `hasError`, `staleHours`, `neverSynthesized`, `locked`, `disabled`
+- `filter` (object, optional) — structured filter: `hasError`, `staleHours`, `neverSynthesized`, `locked`, `disabled`, `errorCode` (an exact `_error.code`: `EMPTY_BRIEF_REJECTED` for rejected metas, `EMPTY_BRIEF` for those still retrying)
 - `fields` (string[], optional) — fields to include per meta
 
-**Response:** `{ summary, metas }`
+**Response:** `{ summary, metas }`. Each meta includes `errorCode`, the code of its last error, or `null`.
 
 ## meta_detail
 

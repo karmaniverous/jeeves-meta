@@ -55,13 +55,14 @@ function buildMetaListTool(
         filter: {
           type: 'object',
           description:
-            'Structured filter. Supported keys: hasError (boolean), staleHours (number), neverSynthesized (boolean), locked (boolean), disabled (boolean).',
+            'Structured filter. Supported keys: hasError (boolean), staleHours (number), neverSynthesized (boolean), locked (boolean), disabled (boolean), errorCode (string: an exact _error.code, e.g. EMPTY_BRIEF_REJECTED for rejected metas).',
           properties: {
             hasError: { type: 'boolean' },
             staleHours: { type: 'number' },
             neverSynthesized: { type: 'boolean' },
             locked: { type: 'boolean' },
             disabled: { type: 'boolean' },
+            errorCode: { type: 'string' },
           },
         },
         fields: {
@@ -81,6 +82,7 @@ function buildMetaListTool(
           neverSynthesized: flag(filter?.neverSynthesized),
           locked: flag(filter?.locked),
           disabled: flag(filter?.disabled),
+          errorCode: (filter?.errorCode as string | undefined) || undefined,
           fields: list(params.fields),
         }),
       );

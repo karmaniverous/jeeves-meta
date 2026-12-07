@@ -22,12 +22,12 @@ Discovery is filesystem-based (no Qdrant dependency). The service registers virt
 
 ### meta_list
 
-List all `.meta/` directories with summary stats and per-meta projection. Supports filtering by path prefix, error status, staleness, lock state, and disabled status. Use for engine health checks and finding stale knowledge. Each meta entry includes `phaseState` (`{ architect, builder, critic }`) showing the per-phase state.
+List all `.meta/` directories with summary stats and per-meta projection. Supports filtering by path prefix, error status, exact error code, staleness, lock state, and disabled status. Use for engine health checks and finding stale knowledge. Each meta entry includes `phaseState` (`{ architect, builder, critic }`) showing the per-phase state, and `errorCode`, the code of the meta's last error (`null` when it has none).
 
 **Parameters:**
 
 - `pathPrefix` (optional): Filter by path prefix (e.g. "github/")
-- `filter` (optional): Structured filter (`{ hasError: true }`, `{ staleHours: 24 }`, `{ disabled: true }`)
+- `filter` (optional): Structured filter (`{ hasError: true }`, `{ staleHours: 24 }`, `{ disabled: true }`, `{ errorCode: "EMPTY_BRIEF_REJECTED" }`). `errorCode` matches `_error.code` exactly: `EMPTY_BRIEF_REJECTED` lists the metas rejected after repeated empty architect briefs, `EMPTY_BRIEF` those still retrying
 - `fields` (optional): Property projection array
 
 ### meta_detail
@@ -107,6 +107,7 @@ Queue management: list pending items, clear the queue, or abort current synthesi
 - **Checking synthesis health:** `meta_list`
 - **Finding stale knowledge:** `meta_list` with `filter: { staleHours: 24 }`
 - **Checking errors:** `meta_list` with `filter: { hasError: true }`
+- **Finding rejected metas:** `meta_list` with `filter: { errorCode: "EMPTY_BRIEF_REJECTED" }`; `meta_trigger` lifts a rejection
 - **Getting full details:** `meta_detail` with optional `includeArchive: 5`
 - **Understanding what a cycle will do:** `meta_preview`
 - **Forcing a refresh:** `meta_trigger` with optional path

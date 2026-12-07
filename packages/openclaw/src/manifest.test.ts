@@ -145,4 +145,13 @@ describe('skills/jeeves-meta/SKILL.md content', () => {
       "**Plugin isolation.** The plugin talks only to the meta service's HTTP API (and to the OpenClaw gateway that hosts it). The service owns the watcher client: the plugin never calls the watcher",
     );
   });
+
+  it('documents the meta_list errorCode filter (Decision 234)', () => {
+    expect(section('meta_list')).toContain(
+      '`errorCode` matches `_error.code` exactly: `EMPTY_BRIEF_REJECTED` lists the metas rejected after repeated empty architect briefs, `EMPTY_BRIEF` those still retrying',
+    );
+    expect(content).toContain(
+      '- **Finding rejected metas:** `meta_list` with `filter: { errorCode: "EMPTY_BRIEF_REJECTED" }`; `meta_trigger` lifts a rejection',
+    );
+  });
 });

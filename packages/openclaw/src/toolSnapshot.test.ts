@@ -6,6 +6,8 @@
  * `@karmaniverous/jeeves-meta-openclaw@0.16.0` with the same fake API.
  * The standard tools come from jeeves' `createPluginToolset`; their input
  * schemas changed with jeeves 0.11.0 (T2), as listed in `JEEVES_0_11`.
+ * `meta_list` gains the `errorCode` filter on purpose in 0.18.0 (Decision
+ * 234), as `withErrorCode` applies to the 0.16.0 schema.
  */
 
 import { readFileSync } from 'node:fs';
@@ -74,17 +76,43 @@ const JEEVES_0_11: Readonly<Record<string, unknown>> = {
   },
 };
 
+/** The 0.16.0 `meta_list` schema with 0.18.0's `errorCode` filter. */
+function withErrorCode(old: ToolShape): ToolShape {
+  const parameters = structuredClone(old.parameters) as {
+    properties: {
+      filter: { description: string; properties: Record<string, unknown> };
+    };
+  };
+  const filter = parameters.properties.filter;
+  filter.description = filter.description.replace(
+    'disabled (boolean).',
+    'disabled (boolean), errorCode (string: an exact _error.code, e.g. EMPTY_BRIEF_REJECTED for rejected metas).',
+  );
+  filter.properties.errorCode = { type: 'string' };
+  return { ...old, parameters };
+}
+
+/** What each 0.16.0 tool is now. */
+function expectedNow(old: ToolShape): ToolShape {
+  if (old.name in JEEVES_0_11)
+    return { ...old, parameters: JEEVES_0_11[old.name] };
+  return old.name === 'meta_list' ? withErrorCode(old) : old;
+}
+
 describe('tools against 0.16.0', () => {
   it('registers the same tool names', () => {
     expect(now.map((t) => t.name)).toEqual(before.map((t) => t.name));
   });
 
   it.each(before.map((t) => [t.name, t] as const))(
-    '%s keeps its description and input schema (standard tools: jeeves 0.11.0)',
+    '%s keeps its description and input schema (listed changes applied)',
     (name, old) => {
-      const expected =
-        name in JEEVES_0_11 ? { ...old, parameters: JEEVES_0_11[name] } : old;
-      expect(now.find((t) => t.name === name)).toEqual(expected);
+      expect(now.find((t) => t.name === name)).toEqual(expectedNow(old));
     },
   );
+
+  it('changes meta_list only by the errorCode filter', () => {
+    const old = before.find((t) => t.name === 'meta_list')!;
+    expect(withErrorCode(old)).not.toEqual(old);
+  });
 });
