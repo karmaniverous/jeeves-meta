@@ -247,23 +247,28 @@ describe('buildContextPackage — delta-aware context (Decisions 271, 276)', () 
     expect((await build(meta, T2)).childMetas[child.ownerPath]).toBeNull();
   });
 
-  it('names the cross-refs new to this build and keeps their content', async () => {
-    const refDir = join(testRoot, 'ref');
-    writeMetaJson(refDir, { _content: 'ref v2' });
+  it('names only the cross-refs new to this build and keeps all content', async () => {
+    const changed = join(testRoot, 'changed');
+    const same = join(testRoot, 'same');
+    writeMetaJson(changed, { _content: 'ref v2' });
+    writeMetaJson(same, { _content: 'same' });
     const meta: MetaJson = {
       _content: 'parent',
-      _crossRefs: [refDir],
+      _crossRefs: [changed, same],
       _inputs: {
         builder: {
           startedAt: T1,
           childContent: {},
-          crossRefContent: { [refDir]: hashText('ref v1') },
+          crossRefContent: {
+            [changed]: hashText('ref v1'),
+            [same]: hashText('same'),
+          },
         },
       },
     };
     const ctx = await build(meta);
-    expect(ctx.crossRefMetas[refDir]).toBe('ref v2');
-    expect(ctx.newCrossRefs).toEqual([refDir]);
+    expect(ctx.crossRefMetas).toEqual({ [changed]: 'ref v2', [same]: 'same' });
+    expect(ctx.newCrossRefs).toEqual([changed]);
   });
 
   it('uses the related metas the caller already read', async () => {
