@@ -28,6 +28,7 @@ const REASONS: ReadonlyArray<readonly [string, string]> = [
   ['steer', 'steer changed'],
   ['_crossRefs', 'cross-refs changed'],
   ['architectEvery', 'periodic refresh'],
+  ['rejectionLifted', 'rejection lifted'],
 ];
 
 /**
@@ -43,9 +44,14 @@ async function forecast(node: MetaNode, deps: RouteDeps) {
     node,
     deps,
   );
+  // A lifted rejection owes the architect even when what lifted it (an
+  // edit, a child or cross-ref change) is a builder input (Decision 277).
   const architectInvalidators: string[] = [
     ...detection.architectChanges,
     ...rule.reasons,
+    ...(detection.lifted && detection.architectChanges.length === 0
+      ? ['rejectionLifted']
+      : []),
   ];
   // Counted from the builder's last start (Decision 271), baseline included.
   const deltaFiles = getDeltaFiles(deltaSince(meta), scopeFiles);

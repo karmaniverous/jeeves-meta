@@ -162,4 +162,36 @@ describe('GET /preview as a forecast', () => {
     });
     expect(readFileSync(metaJson, 'utf8')).toBe(before);
   });
+
+  it('names a lifted rejection as the architect’s reason', async () => {
+    const owner = join(root, 'lifted');
+    const edited = file(owner, 'a.md', T2);
+    const metaJson = createTestMeta(owner, {
+      // A brief from an earlier build, so the rule adds no firstRun.
+      _builder: 'an earlier brief',
+      _generatedAt: T0,
+      _structureHash: computeStructureHash([edited]),
+      _phaseState: { architect: 'failed', builder: 'stale', critic: 'stale' },
+      _error: { step: 'architect', code: 'EMPTY_BRIEF_REJECTED', message: 'e' },
+      _inputs: {
+        architect: {
+          steer: '',
+          crossRefs: '',
+          attemptedAt: T1,
+          childContent: {},
+          crossRefContent: {},
+        },
+      },
+    });
+    await start([metaJson], [edited]);
+
+    const body = await preview(`/preview?path=${encodeURIComponent(owner)}`);
+    expect(body).toMatchObject({
+      owedPhase: 'architect',
+      architectWillRun: true,
+      architectReason: 'rejection lifted',
+      architectInvalidators: ['rejectionLifted'],
+      inputStatus: { scopeEdited: true },
+    });
+  });
 });
