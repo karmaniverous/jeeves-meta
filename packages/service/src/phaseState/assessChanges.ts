@@ -27,7 +27,11 @@ export type ArchitectChange = 'structureHash' | 'steer' | '_crossRefs';
 
 /** An input whose change invalidates the builder. */
 export type BuilderChange =
-  'scopeEdited' | 'childContent' | 'crossRefContent' | 'skipUnchanged';
+  | 'scopeEdited'
+  | 'structureHash'
+  | 'childContent'
+  | 'crossRefContent'
+  | 'skipUnchanged';
 
 /** The meta's inputs now, as hashes. */
 export interface ObservedInputs {
@@ -97,7 +101,8 @@ export function assessChanges(
 
   const builderChanges: BuilderChange[] = [];
   if (now.scopeEdited) builderChanges.push('scopeEdited');
-  if (structureChanged && progressive) builderChanges.push('scopeEdited');
+  // A progressive meta's cursor handles new files: builder, not architect.
+  if (structureChanged && progressive) builderChanges.push('structureHash');
   const builtRecord = isBuilt(meta) ? builder : undefined;
   if (
     builtRecord &&
@@ -177,7 +182,7 @@ function assessRejected(
     lifted: true,
     // A steer, structure or _crossRefs change resets the attempt count.
     patch:
-      architectChanges.length > 0
+      architectChanges.length > 0 || builderSide.includes('structureHash')
         ? { _error: undefined, _emptyBrief: undefined }
         : { _error: undefined },
   };

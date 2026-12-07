@@ -109,7 +109,7 @@ describe('assessChanges on a built meta', () => {
   it('invalidates the builder, not the architect, on a progressive meta structure change', () => {
     const result = assess({ ...built, _state: {} }, { structureHash: 'S2' });
     expect(result.architectChanges).toEqual([]);
-    expect(result.builderChanges).toEqual(['scopeEdited']);
+    expect(result.builderChanges).toEqual(['structureHash']);
     expect(result.phaseState.builder).toBe('pending');
   });
 
@@ -201,6 +201,15 @@ describe('assessChanges on a rejected meta', () => {
       builder: 'stale',
       critic: 'stale',
     });
+  });
+
+  it('resets the count on a progressive meta structure change (Decision 265(b))', () => {
+    const progressive: MetaJson = { ...rejected, _state: {} };
+    const result = assess(progressive, { structureHash: 'S2' }, skip, {
+      architect: records.architect,
+    });
+    expect(result.lifted).toBe(true);
+    expect('_emptyBrief' in result.patch).toBe(true);
   });
 
   it('resets the count when an edit and a steer change come together', () => {
