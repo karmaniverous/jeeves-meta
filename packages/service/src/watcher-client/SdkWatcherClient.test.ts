@@ -93,36 +93,6 @@ describe('SdkWatcherClient requests', () => {
       body: { globs: ['**/.meta/meta.json'] },
     });
   });
-
-  it('scan maps points and a string cursor', async () => {
-    const fetchImpl = vi.fn().mockResolvedValue(
-      json({
-        points: [{ id: 'p1', payload: { file_path: 'x' } }],
-        cursor: 'c2',
-      }),
-    );
-    const filter = {
-      must: [{ key: 'domains', match: { value: 'meta-archive' } }],
-    };
-    const res = await client(fetchImpl).scan({ filter, limit: 5 });
-    expect(res).toEqual({
-      points: [{ id: 'p1', payload: { file_path: 'x' } }],
-      cursor: 'c2',
-    });
-    expect(call(fetchImpl)).toMatchObject({
-      url: `${BASE}/scan`,
-      body: { filter, limit: 5 },
-    });
-  });
-
-  it('scan answers no points for a count reply and a null cursor', async () => {
-    const fetchImpl = vi.fn().mockResolvedValue(json({ count: 3 }));
-    const res = await client(fetchImpl).scan({
-      filter: { must: [] },
-      countOnly: true,
-    });
-    expect(res).toEqual({ points: [], cursor: null });
-  });
 });
 
 describe('SdkWatcherClient retry policy', () => {

@@ -82,7 +82,10 @@ function buildMetaListTool(
           neverSynthesized: flag(filter?.neverSynthesized),
           locked: flag(filter?.locked),
           disabled: flag(filter?.disabled),
-          errorCode: (filter?.errorCode as string | undefined) || undefined,
+          errorCode:
+            typeof filter?.errorCode === 'string' && filter.errorCode !== ''
+              ? filter.errorCode
+              : undefined,
           fields: list(params.fields),
         }),
       );

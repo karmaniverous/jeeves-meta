@@ -130,7 +130,8 @@ describe('POST /config/apply', () => {
       rmSync(configPath);
 
       // A new file must validate on its own, so the patch carries every
-      // required field (metaProperty and metaArchiveProperty have no default).
+      // required field (metaProperty has no default), and the deprecated
+      // metaArchiveProperty, which a new file may still hold.
       const res = await apply({
         patch: {
           watcherUrl: 'http://x:1936',

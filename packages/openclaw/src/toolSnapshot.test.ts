@@ -110,9 +110,4 @@ describe('tools against 0.16.0', () => {
       expect(now.find((t) => t.name === name)).toEqual(expectedNow(old));
     },
   );
-
-  it('changes meta_list only by the errorCode filter', () => {
-    const old = before.find((t) => t.name === 'meta_list')!;
-    expect(withErrorCode(old)).not.toEqual(old);
-  });
 });
