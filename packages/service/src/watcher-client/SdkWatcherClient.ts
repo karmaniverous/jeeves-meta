@@ -1,6 +1,6 @@
 /**
  * The service's {@link WatcherClient}, built on `@karmaniverous/jeeves-watcher-sdk`
- * (spec 4.4.8, Decision 189): `registerRules`, `walk` and `scan` through the
+ * (spec 4.4.8, Decision 189): `registerRules` and `walk` through the
  * SDK, wrapped in meta's own retry policy, and a typed `/status` probe.
  * Network I/O only.
  *
@@ -15,12 +15,7 @@ import {
   type WatcherClient as SdkClient,
 } from '@karmaniverous/jeeves-watcher-sdk';
 
-import type {
-  InferenceRuleSpec,
-  WatcherClient,
-  WatcherScanRequest,
-  WatcherScanResult,
-} from '../interfaces/index.js';
+import type { InferenceRuleSpec, WatcherClient } from '../interfaces/index.js';
 
 /** Per-call timeout for data calls (ms); unchanged from 0.19.0. */
 const DEFAULT_TIMEOUT_MS = 30_000;
@@ -164,19 +159,5 @@ export class SdkWatcherClient implements WatcherClient {
   public async walk(globs: string[]): Promise<string[]> {
     const res = await this.withRetry('/walk', () => this.sdk.walk({ globs }));
     return res.paths;
-  }
-
-  public async scan(request: WatcherScanRequest): Promise<WatcherScanResult> {
-    const res = await this.withRetry('/scan', () =>
-      this.sdk.scan(request as Parameters<SdkClient['scan']>[0]),
-    );
-    if (!('points' in res)) return { points: [], cursor: null };
-    return {
-      points: res.points.map((point) => ({
-        id: point.id,
-        payload: point.payload,
-      })),
-      cursor: typeof res.cursor === 'string' ? res.cursor : null,
-    };
   }
 }

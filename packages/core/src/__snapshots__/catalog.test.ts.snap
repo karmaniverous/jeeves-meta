@@ -1,6 +1,6 @@
 // Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
 
-exports[`metaConfigSchema > is unchanged (jeeves-tools imports it) 1`] = `
+exports[`metaConfigSchema > changes only metaArchiveProperty (jeeves-tools imports it) 1`] = `
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "properties": {
@@ -65,7 +65,6 @@ exports[`metaConfigSchema > is unchanged (jeeves-tools imports it) 1`] = `
   "required": [
     "watcherUrl",
     "metaProperty",
-    "metaArchiveProperty",
   ],
   "type": "object",
 }

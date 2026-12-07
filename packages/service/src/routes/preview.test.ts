@@ -183,7 +183,6 @@ describe('GET /preview', () => {
         .mockResolvedValueOnce([metaJsonPath]) // discoverMetas
         .mockResolvedValue([metaJsonPath, ...scopeFiles]), // getScopeFiles
       registerRules: vi.fn().mockResolvedValue(undefined),
-      scan: vi.fn().mockResolvedValue({ points: [], cursor: null }),
     };
 
     // Cap at 2, but we have 3 delta scope files — so deltaFilesTruncated must be true

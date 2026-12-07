@@ -52,12 +52,13 @@ describe('metaConfigSchema', () => {
     expect(result.success).toBe(false);
   });
 
-  it('requires metaArchiveProperty — rejects config missing it', () => {
-    const result = metaConfigSchema.safeParse({
+  it('accepts a config without metaArchiveProperty (#233, Decision 222)', () => {
+    const result = serviceConfigSchema.safeParse({
       watcherUrl: validConfig.watcherUrl,
       metaProperty: { _meta: 'current' },
     });
-    expect(result.success).toBe(false);
+    expect(result.success).toBe(true);
+    expect(result.data).not.toHaveProperty('metaArchiveProperty');
   });
 
   it('accepts explicit metaProperty and metaArchiveProperty', () => {

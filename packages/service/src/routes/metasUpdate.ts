@@ -16,7 +16,8 @@ import type { MetaHandlers } from '../api/handlerTypes.js';
 import { resolveMetaDir } from '../lock.js';
 import { normalizePath } from '../normalizePath.js';
 import { readMetaJson } from '../readMetaJson.js';
-import { DEFAULT_EXCLUDE_FIELDS, type RouteDeps } from './index.js';
+import type { RouteDeps } from './index.js';
+import { projectUpdatedMeta } from './projectMeta.js';
 
 /** The user-settable keys `updateMeta` may set or remove. */
 const KEYS = Object.keys(updateBodySchema.shape) as Array<
@@ -64,13 +65,10 @@ export function createMetasUpdateHandlers(
       );
       deps.cache.invalidate();
 
-      // Exclude the same large fields as the detail route.
-      const projected: Record<string, unknown> = {};
-      for (const [k, v] of Object.entries(updated)) {
-        if (!DEFAULT_EXCLUDE_FIELDS.has(k)) projected[k] = v;
-      }
-
-      return { status: 200, body: { path: metaDir, meta: projected } };
+      return {
+        status: 200,
+        body: { path: metaDir, meta: projectUpdatedMeta(updated) },
+      };
     },
   };
 }

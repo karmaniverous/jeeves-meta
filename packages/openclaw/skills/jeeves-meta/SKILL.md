@@ -22,17 +22,17 @@ Discovery is filesystem-based (no Qdrant dependency). The service registers virt
 
 ### meta_list
 
-List all `.meta/` directories with summary stats and per-meta projection. Supports filtering by path prefix, error status, staleness, lock state, and disabled status. Use for engine health checks and finding stale knowledge. Each meta entry includes `phaseState` (`{ architect, builder, critic }`) showing the per-phase state.
+List all `.meta/` directories with summary stats and per-meta projection. Supports filtering by path prefix, error status, exact error code, staleness, lock state, and disabled status. Use for engine health checks and finding stale knowledge. Each meta entry includes `phaseState` (`{ architect, builder, critic }`) showing the per-phase state, and `errorCode`, the code of the meta's last error (`null` when it has none).
 
 **Parameters:**
 
 - `pathPrefix` (optional): Filter by path prefix (e.g. "github/")
-- `filter` (optional): Structured filter (`{ hasError: true }`, `{ staleHours: 24 }`, `{ disabled: true }`)
+- `filter` (optional): Structured filter (`{ hasError: true }`, `{ staleHours: 24 }`, `{ disabled: true }`, `{ errorCode: "EMPTY_BRIEF_REJECTED" }`). `errorCode` matches `_error.code` exactly: `EMPTY_BRIEF_REJECTED` lists the metas rejected after repeated empty architect briefs, `EMPTY_BRIEF` those still retrying
 - `fields` (optional): Property projection array
 
 ### meta_detail
 
-Full detail for a single meta, with optional archive history. Includes `phaseState` showing the per-phase state machine status.
+Full detail for a single meta, with optional archive history. Includes `phaseState` showing the per-phase state machine status. Archive entries are the snapshots in `.meta/archive/`, read from disk and projected like the meta (the same fields, and `fields` applies to them too); each carries its `_archivedAt`.
 
 **Parameters:**
 
@@ -107,6 +107,7 @@ Queue management: list pending items, clear the queue, or abort current synthesi
 - **Checking synthesis health:** `meta_list`
 - **Finding stale knowledge:** `meta_list` with `filter: { staleHours: 24 }`
 - **Checking errors:** `meta_list` with `filter: { hasError: true }`
+- **Finding rejected metas:** `meta_list` with `filter: { errorCode: "EMPTY_BRIEF_REJECTED" }`; `meta_trigger` lifts a rejection
 - **Getting full details:** `meta_detail` with optional `includeArchive: 5`
 - **Understanding what a cycle will do:** `meta_preview`
 - **Forcing a refresh:** `meta_trigger` with optional path
@@ -121,7 +122,7 @@ Queue management: list pending items, clear the queue, or abort current synthesi
 - **Disabling a meta:** `meta_update` with path and `updates: { _disabled: true }`
 - **Re-enabling a meta:** `meta_update` with path and `updates: { _disabled: null }`
 - **Changing steer via API:** `meta_update` with path and `updates: { _steer: "new focus" }`
-- **Reading synthesis output:** Use `watcher_search` filtered by the properties configured in `metaProperty` (e.g. `{ "domains": ["meta"] }` in production). The default properties are `{ _meta: "current" }` for live metas and `{ _meta: "archive" }` for archive snapshots.
+- **Reading synthesis output:** Use `watcher_search` filtered by the properties configured in `metaProperty` (e.g. `{ "domains": ["meta"] }` in production). Archive snapshots carry no meta properties (the service no longer registers the `meta-archive` rule); read them with `meta_detail` and `includeArchive`, and keep them out of the watcher index (see Troubleshooting).
 
 ## Key Concepts
 
@@ -130,7 +131,7 @@ Queue management: list pending items, clear the queue, or abort current synthesi
 - **Staleness:** Time since last synthesis. Deeper metas (leaves) update more often than rollup metas (parents). A change to a child's or cross-referenced meta's `_content`, or an edit to one of the meta's own files, re-runs its builder when change detection next scans it; each meta still synthesizes on its own turn, one per tick.
 - **Disabled (`_disabled`):** Set `_disabled: true` on a meta to exclude it from automatic staleness scheduling. The scheduler and auto-select both skip disabled metas. Manual triggers (`meta_trigger` with explicit path) still work. Use `meta_update` to toggle the flag.
 - **Three steps:** Architect crafts the task brief, Builder produces content, Critic evaluates quality. The feedback loop self-improves over cycles.
-- **Archives:** Each cycle creates a timestamped snapshot in `.meta/archive/`.
+- **Archives:** Each cycle creates a timestamped snapshot in `.meta/archive/`. `meta_detail` reads them from disk; the watcher should not index them.
 - **Progressive synthesis (`_state`):** The builder can set an opaque `_state` value in its output JSON. This state is persisted in `meta.json` and passed back as context on the next cycle, enabling multi-cycle progressive work (e.g. phased analysis, incremental refinement). On builder timeout, the engine attempts to recover partial output — if `_state` advanced, it saves the new state without overwriting existing content.
 - **Phase-state machine (`_phaseState`):** Each meta tracks its three phases independently: `{ architect: <state>, builder: <state>, critic: <state> }`. States are `fresh`, `stale`, `pending`, `running`, or `failed`. The scheduler picks the single highest-priority owed phase across all metas each tick (critic > builder > architect, with staleness tiebreaking). Failed phases are automatically retried on the next tick (promoted from `failed` → `pending`). Only the failed phase reruns — upstream/downstream phases are untouched (surgical retries). A full cycle completes only when all three phases are `fresh`, at which point the archive snapshot is taken and `_synthesisCount` increments. Legacy metas without `_phaseState` have their state derived automatically from existing fields on first load. `_phaseState` is the field stored in `meta.json`. The API and the tools (`meta_list`, `meta_detail`, `meta_preview`) report the effective state as a top-level `phaseState`, derived from the stored value (or, for a legacy meta, from its other fields): read that one. `meta_detail` also returns the raw stored value as `meta._phaseState`, which a legacy meta lacks.
 
@@ -148,7 +149,7 @@ Key settings:
 | `gatewayUrl` | `http://127.0.0.1:18789` | OpenClaw gateway URL for subprocess spawning |
 | `gatewayApiKey` | (optional) | API key for gateway authentication |
 | `metaProperty` | (required) | Watcher metadata properties applied to live `.meta/meta.json` files. `Record<string, unknown>` — any shape accepted. Avoid underscore-prefixed keys (e.g. `_meta`) — they may conflict with watcher reserved fields and break rendering. |
-| `metaArchiveProperty` | (required) | Watcher metadata properties applied to `.meta/archive/**` snapshots. Same shape flexibility and underscore-prefix caveat as `metaProperty`. |
+| `metaArchiveProperty` | (deprecated) | Ignored since service 0.21.0, which no longer registers the `meta-archive` rule; a config that still sets it loads with one warning, and 4.0.0 removes the key. Remove it. |
 | `architectEvery` | 10 | Re-run architect every N cycles even if structure unchanged |
 | `depthWeight` | 0.5 | Exponent for depth-based scheduling (0 = pure staleness) |
 | `maxArchive` | 20 | Max archived snapshots per meta |
@@ -176,31 +177,32 @@ Key settings:
 
 Discovery is entirely filesystem-based (no Qdrant dependency). The engine:
 
-1. **Registers virtual inference rules** at service startup. These rules match file paths (`**/.meta/meta.json` and `**/.meta/archive/*.json`) and apply the configured `metaProperty`/`metaArchiveProperty` values as watcher metadata on those indexed points. Registration retries with exponential backoff (10 attempts). A periodic health check (`watcherHealthIntervalMs`, default 60 s) notices a watcher restart (its uptime goes down) and registers the rules again, so a watcher restart needs no meta service restart.
+1. **Registers a virtual inference rule** at service startup. The rule matches `**/.meta/meta.json` and applies the configured `metaProperty` values as watcher metadata on those indexed points. Archive snapshots get no rule: `meta_detail` reads them from disk. Registration retries with exponential backoff (10 attempts). A periodic health check (`watcherHealthIntervalMs`, default 60 s) notices a watcher restart (its uptime goes down) and registers the rules again, so a watcher restart needs no meta service restart.
 
 2. **Discovers metas** via `watcher.walk(["**/.meta/meta.json"])` — a filesystem walk provided by the watcher's `POST /walk` endpoint. This enumerates all `.meta/meta.json` files under watched paths without using Qdrant or any vector database queries.
 
 3. **Deduplicates** results by `.meta/` directory path and builds the ownership tree.
 
-**Important:** If you change `metaProperty` or `metaArchiveProperty` in config, you must:
+**Important:** If you change `metaProperty` in config, you must:
 
 - Restart the jeeves-meta service (so it re-registers virtual rules with the new property values)
 - Trigger a watcher rules reindex (`watcher_reindex` with scope `rules`) so existing indexed points get retagged with the new properties
 
 ### Configuring Meta Properties
 
-`metaProperty` and `metaArchiveProperty` are `Record<string, unknown>` — any JSON-serializable key-value structure. The virtual rules spread these properties onto every matching indexed point. The discovery filter is derived from the same properties.
+`metaProperty` is a `Record<string, unknown>` — any JSON-serializable key-value structure. The virtual rule spreads these properties onto every matching indexed point. The discovery filter is derived from the same properties.
 
 **Example configurations:**
 
 ```json
-// Default (no config needed):
-// Live metas get { _meta: "current" }, archives get { _meta: "archive" }
+// Tagging live metas:
+{
+  "metaProperty": { "_meta": "current" }
+}
 
 // Using watcher domains:
 {
-  "metaProperty": { "domains": ["meta"] },
-  "metaArchiveProperty": { "domains": ["meta-archive"] }
+  "metaProperty": { "domains": ["meta"] }
 }
 
 // Custom tagging:
@@ -225,15 +227,14 @@ The architect prompt can write template expressions into its `_builder` output u
 
 ### Minimal Config Example
 
-A minimum viable config file requires `watcherUrl`, `metaProperty`, and `metaArchiveProperty`:
+A minimum viable config file requires `watcherUrl` and `metaProperty`:
 
 ```json
 {
   "watcherUrl": "http://localhost:1936",
   "gatewayUrl": "http://127.0.0.1:18789",
   "gatewayApiKey": "your-api-key",
-  "metaProperty": { "_meta": "current" },
-  "metaArchiveProperty": { "_meta": "archive" }
+  "metaProperty": { "_meta": "current" }
 }
 ```
 
@@ -350,7 +351,7 @@ Before the synthesis engine can operate:
    - Verify: `curl http://localhost:6333/healthz`
 
 4. **Config file** must exist at the path specified by `JEEVES_META_CONFIG`
-   - Must contain valid `watcherUrl`, `metaProperty`, and `metaArchiveProperty`
+   - Must contain valid `watcherUrl` and `metaProperty` (a leftover `metaArchiveProperty` is ignored, with a warning)
    - Built-in architect and critic prompts ship with the package; no prompt configuration is required
 
 5. **`.meta/` directories** must exist and be within paths the watcher indexes
@@ -566,6 +567,12 @@ The plugin no longer injects these stats into the system prompt; call `meta_stat
 1. If `metaProperty` changed: restart meta service + `watcher_reindex` (scope: rules)
 2. If new `.meta/` directory: wait for chokidar detection (seconds) or trigger `watcher_reindex` (scope: full)
 3. Verify with `watcher_scan`: query for the expected properties to confirm the watcher has the right metadata on the points
+
+**Symptom:** `watcher_search` returns `.meta/archive/` snapshots **Cause:** The watcher indexes every file under its watch paths whether or not a rule matches it, so archive snapshots stay indexed (untagged since service 0.21.0) until the watcher ignores them **Fix:**
+
+1. Add `**/.meta/archive/**` to the watcher's `watch.ignored`, keeping the entries already there. If `ignored` is unset, list the defaults with it (the watcher's `**/node_modules/**` and the `init` template's `**/.git/**` and `**/.jeeves-watcher/**`), since setting the list replaces the default
+2. Remove the indexed snapshots: `watcher_reindex` with scope `prune`, or, on a large corpus, delete the points with a path filter on `.meta/archive/`
+3. Regenerating the watcher config with jeeves-tools before jeeves-tools#265 ships drops the entry again; re-add it
 
 ## Gotchas
 

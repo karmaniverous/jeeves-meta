@@ -29,6 +29,7 @@ import { SynthesisQueue } from '../../queue/index.js';
 import { makeTestDeps, makeTestLogger } from '../../routes/__testUtils.js';
 import type { RouteDeps } from '../../routes/index.js';
 import { createServer } from '../../server.js';
+import { scanArchive } from './wireArchive.js';
 import { clearFixtures, walkFixtures, writeFixtures } from './wireFixtures.js';
 
 /** A local port nothing listens on: dependency probes fail fast. */
@@ -95,7 +96,7 @@ function stubWatcher(dir: string, state: WireState): WatcherClient {
       }
       return Promise.resolve(walkFixtures(dir));
     },
-    scan: vi.fn().mockResolvedValue({ points: [], cursor: null }),
+    scan: (request) => Promise.resolve(scanArchive(request)),
   };
 }
 

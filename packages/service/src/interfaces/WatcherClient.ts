@@ -1,9 +1,9 @@
 /**
  * Abstraction over the jeeves-watcher HTTP API.
  *
- * The service uses this for filesystem enumeration (POST /walk),
- * virtual rule registration (POST /rules/register), and archive reads
- * via filter-only point scans (POST /scan).
+ * The service uses this for filesystem enumeration (POST /walk) and
+ * virtual rule registration (POST /rules/register). Archives are read from
+ * disk since 0.21.0 (#233), so no production client implements `scan`.
  *
  * @module interfaces/WatcherClient
  */
@@ -72,8 +72,12 @@ export interface WatcherClient {
   /**
    * Run a filter-only point scan against the watcher index.
    *
-   * Optional so narrow test doubles do not need to implement archive-read
-   * support unless a test exercises that path.
+   * Unused by the service since 0.21.0, which reads archives from disk.
+   * Kept, optional, for test doubles that define it: the wire harness's
+   * watcher double, which answers 0.19.0's archive scans when
+   * `scripts/capture-wire.ts` runs it at that tag, and the route tests'
+   * `makeTestWatcher`, whose `scan` mock `metas.archive.test.ts` asserts is
+   * never called.
    *
    * @param request - Scan filter, pagination, and projection options.
    * @returns Matching points and the next cursor.

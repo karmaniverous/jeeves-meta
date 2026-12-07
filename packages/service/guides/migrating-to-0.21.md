@@ -56,6 +56,39 @@ Each `GET /metas` item gains `errorCode`: the meta's `_error.code`, or `null`. I
 
 `POST /synthesize` with a path now saves what change detection finds before it answers, as the scheduler's Tier 2 pass does (the invalidated phase state, and a baseline for a meta that has none). A meta rejected for repeated empty briefs is lifted by a manual trigger: its error is cleared and it is queued with `owedPhase: architect`. Without a path, it selects the next meta as the scheduler does, change detection included.
 
+## `/preview` reports edits and child changes
+
+`GET /preview`'s `inputStatus` gains two flags: `scopeEdited` (one of the meta's own scope files was edited since its builder last started or its architect last ran, whichever is later) and `childContentChanged` (a child's `_content` changed since the last build).
+
+## Archives are read from disk; `metaArchiveProperty` is deprecated
+
+The service no longer registers the `meta-archive` watcher rule ([#233](https://github.com/karmaniverous/jeeves-meta/issues/233)). The watcher replaces the service's whole rule set when it registers, so the old rule leaves a running watcher once 0.21 starts; nothing has to be unregistered.
+
+`GET /metas/:path?includeArchive` (`meta_detail` with `includeArchive`) reads archive snapshots from disk, whatever the watcher holds. Each entry is now the snapshot itself, projected like the meta: the same field names (`_id`, `_archivedAt`, `_generatedAt`, ...), the same large fields left out, and `fields=` applies to it. The watcher payload keys of 0.20 (`meta_id`, `archived`, `archived_at`, and the `metaArchiveProperty` keys) are gone: a client reading them switches to `_id` and `_archivedAt`.
+
+`metaArchiveProperty` is optional and ignored. A config that still sets it loads, logs one deprecation warning, and `GET /config` still echoes it. 4.0.0 removes the key: remove it from your config now.
+
+## Remove archive snapshots from the watcher index
+
+Dropping the rule does not stop the watcher indexing archive snapshots: the watcher indexes every file under its watch paths whether or not a rule matches it, so the snapshots stay in search results, now untagged. Do both steps:
+
+1. **Ignore them.** Append `**/.meta/archive/**` to the watcher's existing `watch.ignored` list. If `watch.ignored` is unset, set it to the defaults plus the new entry, since setting the list replaces the default: `["**/node_modules/**", "**/.git/**", "**/.jeeves-watcher/**", "**/.meta/archive/**"]` (the watcher's default and the `init` template's two entries, then archives). Apply the change to the watcher.
+2. **Remove the existing points.** Run `watcher_reindex` with scope `prune`, which removes the points of files outside the watch scope, ignored ones included. If prune is too slow on a large corpus, delete the points instead with a path filter on `.meta/archive/` through the watcher's points-delete endpoint.
+
+Regenerating the watcher config with jeeves-tools before [jeeves-tools#265](https://github.com/karmaniverous/jeeves-tools/issues/265) ships writes the old `ignored` list and undoes step 1; check `watch.ignored` after any regeneration, and repeat both steps if the entry is gone.
+
 ## New `meta.json` fields
 
-`_inputs` (what each phase last ran with, as hashes and start times) and `_emptyBrief` are engine-managed. Do not edit them; `PATCH /metas/:path` rejects them.
+`_inputs` (what each phase last ran with, as hashes and start times) and `_emptyBrief` (consecutive empty architect briefs) are engine-managed. Do not edit them; `PATCH /metas/:path` rejects them. `_inputs` never appears in an API body, even when `fields=` names it, nor in archive entries. `_emptyBrief` appears in `GET /metas/:path` only, not in the `PATCH /metas/:path` reply.
+
+## Reply changes from 0.19.0 so far
+
+The service's replay test checks every route against what 0.19.0 sent. These are its departures so far, each described above:
+
+- `POST /synthesize` with an unknown path: 404 `META_NOT_FOUND`, not 202.
+- `GET /metas` items: a new `errorCode` field.
+- Owed phases from the owed-phase rule: a meta without a brief owes the architect in `GET /status` (`health.nextPhase`), `GET /queue` (`automatic`) and `GET /metas` (that meta's `owedPhase`, also under `hasError=true`).
+- Ranking: `GET /queue`'s `automatic` layer puts failing metas last and breaks staleness ties by path.
+- `GET /preview`: `inputStatus` gains `scopeEdited` and `childContentChanged`.
+- `GET /metas/:path` archive entries: the snapshots read from disk.
+- Bookkeeping fields: `_inputs` is gone from `GET /metas/:path` and from the `PATCH /metas/:path` reply, and `_emptyBrief` from the `PATCH` reply. `GET /metas/:path` shows `_emptyBrief`, as it already showed any `meta.json` key 0.20 did not hide.

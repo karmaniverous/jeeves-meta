@@ -1,10 +1,11 @@
 /**
- * The 0.21.0 departures from the 0.19.0 replay baseline, as of PR C1
- * (0.21.0 Dev Plan task 23; Decisions 270, 289, 293): #247's 404, the
- * `errorCode` of `GET /metas` items, the `inputStatus` fields of
- * `/preview`, the owed-phase rule's changes, and the ranking's (failed
- * metas last, ties by path). Any other 0.21.0 departure fails here until
- * this list names it.
+ * The 0.21.0 departures from the 0.19.0 replay baseline, as of PR C2
+ * (0.21.0 Dev Plan tasks 23 and 27; Decisions 270, 289, 293, 297): #247's
+ * 404, the `errorCode` of `GET /metas` items, the `inputStatus` fields of
+ * `/preview`, the owed-phase rule's changes, the ranking's (failed metas
+ * last, ties by path), the archive entries read from disk, and the hidden
+ * bookkeeping fields. Any other 0.21.0 departure fails here until this list
+ * names it.
  *
  * @module api/departures021.test
  */
@@ -26,7 +27,7 @@ function bodyChanges(change: BodyChange): Record<string, readonly string[]> {
   );
 }
 
-describe('0.21.0 departures (PR C1)', () => {
+describe('0.21.0 departures (PRs C1 and C2)', () => {
   it('lists exactly one 404: POST /synthesize for an unknown meta', () => {
     const notFound = Object.entries(WIRE_DEPARTURES).filter(
       ([, d]) => d?.item === 'unknown-meta',
@@ -78,6 +79,23 @@ describe('0.21.0 departures (PR C1)', () => {
     });
   });
 
+  it('lists the archive change on the archive scenarios only (267)', () => {
+    expect(bodyChanges('archive')).toEqual({
+      'metaDetail archive': ['archive'],
+      'metaDetail archive limit': ['archive'],
+      'metaDetail archive fields': ['archive'],
+    });
+  });
+
+  it('lists the hidden bookkeeping fields of Decision 297 only', () => {
+    expect(bodyChanges('bookkeeping')).toEqual({
+      'metaDetail archive': ['meta._inputs'],
+      'metaDetail archive limit': ['meta._inputs'],
+      'metaDetail archive fields': ['meta._inputs'],
+      'updateMeta bookkeeping': ['meta._emptyBrief', 'meta._inputs'],
+    });
+  });
+
   it('has no 0.21.0 departure outside those items', () => {
     const all021 = Object.entries(WIRE_DEPARTURES)
       .filter(([, d]) => d && ITEMS_021.has(d.item))
@@ -96,6 +114,10 @@ describe('0.21.0 departures (PR C1)', () => {
         'status',
         'queue empty',
         'queue pending and current',
+        'metaDetail archive',
+        'metaDetail archive limit',
+        'metaDetail archive fields',
+        'updateMeta bookkeeping',
       ].sort(),
     );
     for (const [, d] of Object.entries(WIRE_DEPARTURES)) {
@@ -106,6 +128,8 @@ describe('0.21.0 departures (PR C1)', () => {
           'error-code',
           'input-status',
           'ranking',
+          'archive',
+          'bookkeeping',
         ]).toContain(key);
     }
   });

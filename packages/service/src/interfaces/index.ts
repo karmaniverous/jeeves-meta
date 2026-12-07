@@ -13,7 +13,6 @@ export type {
 export type {
   InferenceRuleSpec,
   WatcherClient,
-  WatcherScanPoint,
   WatcherScanRequest,
   WatcherScanResult,
 } from './WatcherClient.js';

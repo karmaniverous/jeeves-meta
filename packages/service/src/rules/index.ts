@@ -28,7 +28,12 @@ function toSchemaSetDirectives(
   );
 }
 
-/** Build the three virtual rule definitions. */
+/**
+ * Build the virtual rule set: `meta-current` only. The watcher replaces a
+ * source's whole rule set on each registration, so the `meta-archive` rule
+ * earlier versions registered leaves a running watcher as soon as this set
+ * is registered (#233, Decision 222).
+ */
 function buildMetaRules(config: MetaConfig) {
   return [
     {
@@ -102,41 +107,6 @@ function buildMetaRules(config: MetaConfig) {
           '!has_error',
         ],
         body: [{ path: 'json._content', heading: 1, label: 'Synthesis' }],
-      },
-      renderAs: 'md',
-    },
-    {
-      name: 'meta-archive',
-      description: 'Archived jeeves-meta .meta/archive snapshots',
-      match: {
-        properties: {
-          file: {
-            properties: {
-              path: { type: 'string', glob: '**/.meta/archive/*.json' },
-            },
-          },
-        },
-      },
-      schema: [
-        'base',
-        {
-          properties: {
-            ...toSchemaSetDirectives(config.metaArchiveProperty),
-            meta_id: { type: 'string', set: '{{json._id}}' },
-            archived: { type: 'boolean', set: 'true' },
-            archived_at: { type: 'string', set: '{{json._archivedAt}}' },
-          },
-        },
-      ],
-      render: {
-        frontmatter: ['meta_id', 'archived', 'archived_at'],
-        body: [
-          {
-            path: 'json._content',
-            heading: 1,
-            label: 'Synthesis (archived)',
-          },
-        ],
       },
       renderAs: 'md',
     },

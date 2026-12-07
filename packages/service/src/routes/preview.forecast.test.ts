@@ -50,7 +50,6 @@ async function start(metaJsonPaths: string[], scope: string[] = []) {
       .mockResolvedValueOnce(metaJsonPaths)
       .mockResolvedValue([...metaJsonPaths, ...scope]),
     registerRules: vi.fn().mockResolvedValue(undefined),
-    scan: vi.fn().mockResolvedValue({ points: [], cursor: null }),
   };
   app = createTestApp(makeTestDeps({ watcher }));
   await app.ready();

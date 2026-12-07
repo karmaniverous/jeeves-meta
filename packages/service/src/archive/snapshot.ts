@@ -2,7 +2,8 @@
  * Create archive snapshots of meta.json.
  *
  * Copies current meta.json to archive/\{ISO-timestamp\}.json with
- * _archived: true and _archivedAt added.
+ * _archived: true and _archivedAt added, and without the engine's `_inputs`
+ * bookkeeping, which snapshots do not carry (Decision 273(f)).
  *
  * @module archive/snapshot
  */
@@ -34,6 +35,7 @@ export async function createSnapshot(
     _archived: true,
     _archivedAt: new Date().toISOString(),
   };
+  delete archived._inputs;
 
   await writeFile(archiveFile, JSON.stringify(archived, null, 2) + '\n');
   return archiveFile;

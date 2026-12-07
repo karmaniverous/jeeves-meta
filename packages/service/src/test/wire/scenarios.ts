@@ -8,6 +8,7 @@
  */
 
 import { type WireApp } from './wireApp.js';
+import { addArchive } from './wireArchive.js';
 import { FIXTURE_OWNERS, keepOnly } from './wireFixtures.js';
 import { get, patch, post, scenario, type WireScenario } from './wireTypes.js';
 
@@ -28,6 +29,11 @@ export function scenariosFor(wire: WireApp): WireScenario[] {
     `/preview?path=${encodeURIComponent(p)}`;
   const notReady = { state: { ready: false } };
   const unreachable = { state: { walk: 'unreachable' as const } };
+  const withArchive = {
+    setup: (w: WireApp) => {
+      addArchive(w.dir, FIXTURE_OWNERS.complete);
+    },
+  };
 
   return [
     // status
@@ -63,6 +69,22 @@ export function scenariosFor(wire: WireApp): WireScenario[] {
       'metaDetail malformed includeArchive',
       `${metaUrl(path('fresh'))}?includeArchive=foo`,
     ),
+    // ...with an archive on disk and the bookkeeping fields (Decision 297).
+    get(
+      'metaDetail archive',
+      `${metaUrl(path('complete'))}?includeArchive=true`,
+      withArchive,
+    ),
+    get(
+      'metaDetail archive limit',
+      `${metaUrl(path('complete'))}?includeArchive=1`,
+      withArchive,
+    ),
+    get(
+      'metaDetail archive fields',
+      `${metaUrl(path('complete'))}?includeArchive=true&fields=_id,_archivedAt,_emptyBrief,_inputs`,
+      withArchive,
+    ),
     get('metaDetail spaced path', metaUrl(path('spaced'))),
     get('metaDetail percent path', metaUrl(path('percent'))),
     get('metaDetail unknown meta', metaUrl(missing)),
@@ -72,6 +94,12 @@ export function scenariosFor(wire: WireApp): WireScenario[] {
       _steer: 'focus on tests',
       _emphasis: 2,
     }),
+    patch(
+      'updateMeta bookkeeping',
+      metaUrl(path('complete')),
+      { _steer: 'focus on tests' },
+      withArchive,
+    ),
     patch('updateMeta unknown meta', metaUrl(missing), { _steer: 'x' }),
     patch('updateMeta invalid body', metaUrl(path('fresh')), {
       unknownKey: true,
