@@ -67,3 +67,58 @@ describe('skills/jeeves-meta/SKILL.md', () => {
     ).toBeLessThanOrEqual(MAX_DESCRIPTION_CHARS);
   });
 });
+
+describe('skills/jeeves-meta/SKILL.md content', () => {
+  const content = readFileSync('skills/jeeves-meta/SKILL.md', 'utf-8');
+
+  /** The text of a `###` section, up to the next heading. */
+  const section = (title: string): string => {
+    const start = content.indexOf(`### ${title}\n`);
+    expect(start).toBeGreaterThanOrEqual(0);
+    const rest = content.slice(start + title.length + 5);
+    const end = rest.search(/^#{2,3} /m);
+    return end === -1 ? rest : rest.slice(0, end);
+  };
+
+  it('gives the report-channel exclusion and its procedure (#241)', () => {
+    const progress = section('Progress Reporting');
+    for (const required of [
+      'dedicated report channel',
+      '`meta_list` with `pathPrefix`',
+      '`meta_update`',
+      'updates: { _disabled: true }',
+      '`meta_seed`',
+    ]) {
+      expect(progress).toContain(required);
+    }
+    expect(progress).toMatch(
+      /no `autoSeed` rule.*seeds directories inside the channel's archive/,
+    );
+    expect(content).toMatch(/^\| `reportTarget` \|.*see Progress Reporting/m);
+  });
+
+  it('names API output phaseState; _phaseState only for the stored field', () => {
+    const toolOutput = /`meta_(list|detail|preview|trigger)[` ]/;
+    const misnamed = content
+      .split('\n')
+      .filter(
+        (line) =>
+          /(^|[^.])`_phaseState`/.test(line) &&
+          toolOutput.test(line) &&
+          !line.includes('meta.json'),
+      );
+    expect(misnamed).toEqual([]);
+    for (const tool of ['meta_list', 'meta_detail', 'meta_preview']) {
+      expect(section(tool)).toContain('`phaseState`');
+    }
+  });
+
+  it('documents rule re-registration and plugin isolation (#223)', () => {
+    expect(section('Meta Discovery')).toMatch(
+      /`watcherHealthIntervalMs`.*registers the rules again/,
+    );
+    expect(content).toContain(
+      "**Plugin isolation.** The plugin talks only to the meta service's HTTP API",
+    );
+  });
+});
