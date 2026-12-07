@@ -5,6 +5,11 @@
  * builds a throwaway repository holding one package's `cliff.toml`, a
  * release tag and one `chore(deps)` commit (with the branch prefix the
  * commit hook adds), then runs that package's own release-it commands.
+ *
+ * The guarantee covers commits under `packages/<pkg>/`, which is all a
+ * package's `cliff.toml` reads (`include_paths`): a release whose only change
+ * is outside it, such as a root lockfile refresh within existing ranges,
+ * still gets no section.
  */
 
 import assert from 'node:assert/strict';
@@ -23,13 +28,20 @@ after(() => {
   fs.rmSync(tmp, { recursive: true, force: true });
 });
 
+/**
+ * Git settings for the fixture repositories, so a developer's global config
+ * (identity, signing) cannot change or break them.
+ */
+const GIT_CONFIG = [
+  'user.name=test',
+  'user.email=test@example.com',
+  'commit.gpgsign=false',
+  'tag.gpgSign=false',
+].flatMap((setting) => ['-c', setting]);
+
 /** Run git in a fixture repository. */
 function git(cwd, ...args) {
-  execFileSync(
-    'git',
-    ['-c', 'user.name=test', '-c', 'user.email=test@example.com', ...args],
-    { cwd, stdio: 'pipe' },
-  );
+  execFileSync('git', [...GIT_CONFIG, ...args], { cwd, stdio: 'pipe' });
 }
 
 /**
