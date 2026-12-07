@@ -37,7 +37,7 @@ Every method is named after its catalog entry and takes one input object holding
 | Method | Route | Input |
 | --- | --- | --- |
 | `status` | `GET /status` | none |
-| `listMetas` | `GET /metas` | `{ pathPrefix?, hasError?, staleHours?, neverSynthesized?, locked?, disabled?, fields? }` |
+| `listMetas` | `GET /metas` | `{ pathPrefix?, hasError?, errorCode?, staleHours?, neverSynthesized?, locked?, disabled?, fields? }` |
 | `metaDetail` | `GET /metas/:path` | `{ path, fields?, includeArchive? }` |
 | `updateMeta` | `PATCH /metas/:path` | `{ path, _steer?, _emphasis?, _depth?, _crossRefs?, _disabled? }` (`null` removes) |
 | `synthesize` | `POST /synthesize` | `{ path? }` |

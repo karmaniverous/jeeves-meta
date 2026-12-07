@@ -58,6 +58,10 @@ const body = (
 const retriedBuilder =
   "alpha-error (a failed builder with no _builder) owed 'builder', band 2";
 
+/** 0.19.0's `GET /metas` items had no `errorCode`. */
+const noErrorCode = 'items without errorCode';
+const errorCodes = ['metas.*.errorCode'];
+
 /** 0.19.0's `inputStatus` had no edit or child-content fields. */
 const noNewInputs = 'inputStatus without scopeEdited and childContentChanged';
 const newInputStatus = [
@@ -166,6 +170,19 @@ export const WIRE_DEPARTURES: Readonly<Partial<Record<string, WireDeparture>>> =
     'queue pending and current': body(retriedBuilder, {
       'owed-phase': ['automatic'],
     }),
+    // GET /metas items gain errorCode (Decision 234); alpha-error's owed
+    // phase follows the rule there too (Decisions 258, 293).
+    listMetas: body(`${noErrorCode}; ${retriedBuilder}`, {
+      'error-code': errorCodes,
+      'owed-phase': ['metas.2.owedPhase'],
+    }),
+    'listMetas pathPrefix': body(noErrorCode, { 'error-code': errorCodes }),
+    'listMetas hasError': body(`${noErrorCode}; ${retriedBuilder}`, {
+      'error-code': errorCodes,
+      'owed-phase': ['metas.0.owedPhase'],
+    }),
+    'listMetas locked': body(noErrorCode, { 'error-code': errorCodes }),
+    'listMetas disabled': body(noErrorCode, { 'error-code': errorCodes }),
     // /preview's inputStatus gains two fields (Decision 259).
     'preview targeted': body(noNewInputs, {
       'input-status': newInputStatus,

@@ -36,7 +36,15 @@ Setting, changing or removing it re-runs the architect of every meta it applies 
 
 ## A meta without a brief owes the architect
 
-A meta whose `_builder` is missing or holds only whitespace (an empty brief stored by an earlier version, [#232](https://github.com/karmaniverous/jeeves-meta/issues/232)) now owes the architect, whatever its phase state. 0.20 retried its builder, which had no brief to build from. `GET /status` (`nextPhase`) and `GET /queue` (`owedPhase`) report the architect for such a meta.
+A meta whose `_builder` is missing or holds only whitespace (an empty brief stored by an earlier version, [#232](https://github.com/karmaniverous/jeeves-meta/issues/232)) now owes the architect, whatever its phase state. 0.20 retried its builder, which had no brief to build from. `GET /status` (`nextPhase`), `GET /queue`, `GET /metas` and `GET /metas/:path` (`owedPhase`) report the architect for such a meta.
+
+## Status surfaces agree
+
+`GET /metas` and `GET /metas/:path` now take `owedPhase` from the same owed-phase rule as `GET /status` and `GET /queue`, so the four report the same owed phase for the same meta ([#248](https://github.com/karmaniverous/jeeves-meta/issues/248)). `phaseState` still shows the stored state: a failed phase reads `failed` there, while `owedPhase` names the phase that will be retried.
+
+## `errorCode` on `GET /metas`
+
+Each `GET /metas` item gains `errorCode`: the meta's `_error.code`, or `null`. It is a default field, so a client that compares items field by field sees one more. The query gains an exact-match `errorCode` filter (`GET /metas?errorCode=<code>`).
 
 ## New `meta.json` fields
 

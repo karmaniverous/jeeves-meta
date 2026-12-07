@@ -20,7 +20,7 @@ import { computeSummary } from '../discovery/computeSummary.js';
 import { getScopeFiles } from '../discovery/index.js';
 import { findNode, listMetas } from '../discovery/index.js';
 import { normalizePath } from '../normalizePath.js';
-import { derivePhaseState, getOwedPhase } from '../phaseState/index.js';
+import { phaseStatus } from '../phaseState/index.js';
 import { computeStalenessScore } from '../scheduling/index.js';
 import { DEFAULT_EXCLUDE_FIELDS, type RouteDeps } from './index.js';
 
@@ -64,6 +64,11 @@ export function createMetasHandlers(
       if (query.disabled !== undefined) {
         entries = entries.filter((e) => e.disabled === query.disabled);
       }
+      if (query.errorCode !== undefined) {
+        entries = entries.filter(
+          (e) => e.meta._error?.code === query.errorCode,
+        );
+      }
       if (typeof staleHours === 'number') {
         entries = entries.filter(
           (e) => e.stalenessSeconds >= staleHours * 3600,
@@ -82,6 +87,7 @@ export function createMetasHandlers(
         'stalenessSeconds',
         'lastSynthesized',
         'hasError',
+        'errorCode',
         'locked',
         'disabled',
         'architectTokens',
@@ -93,7 +99,8 @@ export function createMetasHandlers(
       const projectedFields = fieldList ?? defaultFields;
 
       const metas = entries.map((e) => {
-        const ps = derivePhaseState(e.meta);
+        // Stored phase state; owed phase from the rule (Decision 258).
+        const { phaseState, owedPhase } = phaseStatus(e.meta, config);
         const full: Record<string, unknown> = {
           path: e.path,
           depth: e.depth,
@@ -104,13 +111,14 @@ export function createMetasHandlers(
               : Math.round(e.stalenessSeconds),
           lastSynthesized: e.lastSynthesized,
           hasError: e.hasError,
+          errorCode: e.meta._error?.code ?? null,
           locked: e.locked,
           disabled: e.disabled,
           architectTokens: e.architectTokens,
           builderTokens: e.builderTokens,
           criticTokens: e.criticTokens,
-          phaseState: ps,
-          owedPhase: getOwedPhase(ps),
+          phaseState,
+          owedPhase,
         };
         const projected: Record<string, unknown> = {};
         for (const f of projectedFields) {
@@ -181,8 +189,9 @@ export function createMetasHandlers(
       const entry = result.entries.find(
         (e) => e.node.metaPath === targetNode.metaPath,
       );
-      const phaseState = entry ? derivePhaseState(entry.meta) : null;
-      const owedPhase = phaseState ? getOwedPhase(phaseState) : null;
+      const status = entry ? phaseStatus(entry.meta, config) : null;
+      const phaseState = status?.phaseState ?? null;
+      const owedPhase = status?.owedPhase ?? null;
 
       const response: Record<string, unknown> = {
         path: targetNode.metaPath,

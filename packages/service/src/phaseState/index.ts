@@ -14,6 +14,7 @@ export {
   selectAllTier2Candidates,
   selectPhaseCandidate,
 } from './phaseScheduler.js';
+export { phaseStatus } from './phaseStatus.js';
 export {
   architectSuccess,
   builderSuccess,
