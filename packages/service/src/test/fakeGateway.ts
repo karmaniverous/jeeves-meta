@@ -83,7 +83,6 @@ const reply = (result: unknown) => ({
   ok: true,
   status: 200,
   json: () => Promise.resolve({ ok: true, result }),
-  text: () => Promise.resolve(JSON.stringify({ ok: true, result })),
 });
 
 /** The fake gateway's record of what it was asked. */
