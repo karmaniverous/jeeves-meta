@@ -202,4 +202,42 @@ describe('orchestratePhase', () => {
     });
     expect(after._generatedAt).toBeDefined();
   });
+
+  it('gives a pre-0.21 builder only the children newer than its last build (Decision 276)', async () => {
+    const builtAt = '2026-11-01T00:00:00.000Z';
+    const ownerPath = normalizePath(join(testRoot, 'mailbox'));
+    const child = (name: string, generatedAt: string) => {
+      const dir = `${ownerPath}/${name}/.meta`;
+      mkdirSync(dir, { recursive: true });
+      const content = `${name} content`;
+      writeFileSync(
+        `${dir}/meta.json`,
+        JSON.stringify({ _content: content, _generatedAt: generatedAt }),
+      );
+      return `${dir}/meta.json`;
+    };
+    const childMetaJsons = [
+      child('older', '2026-10-01T00:00:00.000Z'),
+      child('newer', '2026-11-15T00:00:00.000Z'),
+    ];
+    watcher.walk = vi.fn((globs: string[]) =>
+      Promise.resolve(
+        globs[0].endsWith('/.meta/meta.json') ? childMetaJsons : [],
+      ),
+    );
+    writeMeta({
+      _builder: 'brief',
+      _content: '# Previous synthesis',
+      _generatedAt: builtAt,
+      _phaseState: { architect: 'fresh', builder: 'pending', critic: 'stale' },
+    });
+    spawn.mockResolvedValue({ output: '{"_content":"rebuilt"}', tokens: 1 });
+
+    await orchestratePhase(config, executor, watcher, metaPath);
+
+    const task = spawn.mock.calls[0][0];
+    expect(task).toContain('newer content');
+    expect(task).not.toContain('older content');
+    expect(task).toContain(`- ${ownerPath}/older`);
+  });
 });
