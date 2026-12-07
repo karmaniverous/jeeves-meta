@@ -29,6 +29,7 @@ const REASONS: ReadonlyArray<readonly [string, string]> = [
   ['_crossRefs', 'cross-refs changed'],
   ['architectEvery', 'periodic refresh'],
   ['rejectionLifted', 'rejection lifted'],
+  ['failedRetry', 'retrying a failed architect'],
 ];
 
 /**
@@ -44,15 +45,18 @@ async function forecast(node: MetaNode, deps: RouteDeps) {
     node,
     deps,
   );
-  // A lifted rejection owes the architect even when what lifted it (an
-  // edit, a child or cross-ref change) is a builder input (Decision 277).
   const architectInvalidators: string[] = [
     ...detection.architectChanges,
     ...rule.reasons,
-    ...(detection.lifted && detection.architectChanges.length === 0
-      ? ['rejectionLifted']
-      : []),
   ];
+  // An owed architect with no architect input changed is a lifted
+  // rejection (an edit, a child or cross-ref change: builder inputs,
+  // Decision 277) or the rule's retry of a failed architect.
+  if (rule.owedPhase === 'architect' && architectInvalidators.length === 0) {
+    architectInvalidators.push(
+      detection.lifted ? 'rejectionLifted' : 'failedRetry',
+    );
+  }
   // Counted from the builder's last start (Decision 271), baseline included.
   const deltaFiles = getDeltaFiles(deltaSince(meta), scopeFiles);
   const stalenessSeconds = current._generatedAt
@@ -72,6 +76,7 @@ async function forecast(node: MetaNode, deps: RouteDeps) {
       seconds: stalenessSeconds,
       score: Math.round(stalenessScore * 100) / 100,
     },
+    // Every owed architect now has a reason (above).
     architectWillRun: architectInvalidators.length > 0,
     architectReason:
       REASONS.filter(([key]) => architectInvalidators.includes(key))
