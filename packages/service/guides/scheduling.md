@@ -31,7 +31,7 @@ Within each band, candidates are ranked by weighted staleness, measured against 
 
 ### Scheduler Behavior
 
-The built-in croner scheduler runs on the configured cron expression (default: every 30 minutes).
+The built-in croner scheduler runs on the configured cron expression (default: hourly, `0 * * * *`; every 30 minutes before 0.21.0).
 
 Each tick:
 

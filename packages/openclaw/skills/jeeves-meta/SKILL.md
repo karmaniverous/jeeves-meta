@@ -157,7 +157,7 @@ Key settings:
 | `skipUnchanged` | true | `true`: a meta rebuilds only when its inputs change. `false`: every built meta's builder re-runs each time Tier 2 scans it, even with no change, so backoff never engages |
 | `thinking` | `low` | Thinking level for spawned LLM sessions |
 | `port` | 1938 | HTTP API listen port |
-| `schedule` | `*/30 * * * *` | Cron expression for automatic synthesis scheduling |
+| `schedule` | `0 * * * *` | Cron expression for automatic synthesis scheduling (hourly since service 0.21.0; it was `*/30 * * * *`) |
 | `serverUrl` | `http://127.0.0.1:1934` | jeeves-server base URL for progress report links |
 | `serverKey` | (optional) | jeeves-server machine key seed for progress-report links (required from jeeves-server 3.15.0). The service sends the derived key as `k`; on 401/403 it logs one warning and reports without links. Redacted in `meta_config`. |
 | `templates` | (see docs) | Templates for phase start, end, and error progress reports |
@@ -169,6 +169,7 @@ Key settings:
 | `stagingRetries` | 10 | Max retries when staging file not yet visible after session completion (min 0) |
 | `stagingRetryDelayMs` | 250 | Delay between staging file retry attempts in ms (min 0) |
 | `defaultSteer` | (optional) | Steering prompt for every meta without its own `_steer`. Hot-reloadable; changing it re-runs the architect of each meta it applies to, one meta per tick |
+| `emptyBriefRetries` | 3 | Consecutive empty architect briefs after which a meta is rejected (min 1). Hot-reloadable; read when an empty brief is recorded |
 | `previewDeltaFilesCap` | 50 | Max delta files included in `/preview` response; excess sets `deltaFilesTruncated: true` (min 1) |
 | `logging.level` | `info` | Log level (trace/debug/info/warn/error) |
 | `logging.file` | (optional) | Log file path |
@@ -238,7 +239,7 @@ A minimum viable config file requires `watcherUrl` and `metaProperty`:
 }
 ```
 
-All other fields use sensible defaults (port 1938, schedule every 30 min, depth weight 0.5, built-in prompts, etc). Add `reportChannel`, `logging`, etc. as needed.
+All other fields use sensible defaults (port 1938, hourly schedule, depth weight 0.5, built-in prompts, etc). Add `reportChannel`, `logging`, etc. as needed.
 
 ### Adding New Metas
 

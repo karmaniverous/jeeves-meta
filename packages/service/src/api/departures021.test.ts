@@ -1,11 +1,11 @@
 /**
- * The 0.21.0 departures from the 0.19.0 replay baseline, as of PR C2
- * (0.21.0 Dev Plan tasks 23 and 27; Decisions 270, 289, 293, 297): #247's
+ * The 0.21.0 departures from the 0.19.0 replay baseline, as of PR D
+ * (0.21.0 Dev Plan tasks 23, 27 and 31; Decisions 270, 289, 293, 297): #247's
  * 404, the `errorCode` of `GET /metas` items, the `inputStatus` fields of
  * `/preview`, the owed-phase rule's changes, the ranking's (failed metas
- * last, ties by path), the archive entries read from disk, and the hidden
- * bookkeeping fields. Any other 0.21.0 departure fails here until this list
- * names it.
+ * last, ties by path), the archive entries read from disk, the hidden
+ * bookkeeping fields, and `GET /config`'s new defaults. Any other 0.21.0
+ * departure fails here until this list names it.
  *
  * @module api/departures021.test
  */
@@ -27,7 +27,7 @@ function bodyChanges(change: BodyChange): Record<string, readonly string[]> {
   );
 }
 
-describe('0.21.0 departures (PRs C1 and C2)', () => {
+describe('0.21.0 departures (PRs C1, C2 and D)', () => {
   it('lists exactly one 404: POST /synthesize for an unknown meta', () => {
     const notFound = Object.entries(WIRE_DEPARTURES).filter(
       ([, d]) => d?.item === 'unknown-meta',
@@ -96,6 +96,14 @@ describe('0.21.0 departures (PRs C1 and C2)', () => {
     });
   });
 
+  it("lists GET /config's new defaults only, not schedule (270)", () => {
+    const paths = ['templates.phaseEnd', 'emptyBriefRetries'];
+    expect(bodyChanges('config-defaults')).toEqual({
+      config: paths,
+      'config not ready': paths,
+    });
+  });
+
   it('has no 0.21.0 departure outside those items', () => {
     const all021 = Object.entries(WIRE_DEPARTURES)
       .filter(([, d]) => d && ITEMS_021.has(d.item))
@@ -118,6 +126,8 @@ describe('0.21.0 departures (PRs C1 and C2)', () => {
         'metaDetail archive limit',
         'metaDetail archive fields',
         'updateMeta bookkeeping',
+        'config',
+        'config not ready',
       ].sort(),
     );
     for (const [, d] of Object.entries(WIRE_DEPARTURES)) {
@@ -130,6 +140,7 @@ describe('0.21.0 departures (PRs C1 and C2)', () => {
           'ranking',
           'archive',
           'bookkeeping',
+          'config-defaults',
         ]).toContain(key);
     }
   });

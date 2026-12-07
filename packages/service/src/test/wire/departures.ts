@@ -41,6 +41,8 @@ export type DepartureItem =
  *   from disk, not the `meta-archive` rule's payloads (#233, Decision 267).
  * - `bookkeeping`: `_inputs` never appears in a body, and `_emptyBrief`
  *   not in `PATCH`'s (Decisions 257, 273(f), 279(b), 297).
+ * - `config-defaults`: `GET /config` shows the new `phaseEnd` template and
+ *   `emptyBriefRetries`; the replay's config pins `schedule` (Decision 270).
  *
  * A path may be listed under more than one item when several changed it.
  */
@@ -50,7 +52,8 @@ export type BodyChange =
   | 'input-status'
   | 'ranking'
   | 'archive'
-  | 'bookkeeping';
+  | 'bookkeeping'
+  | 'config-defaults';
 
 /** One approved departure. */
 export interface WireDeparture {
@@ -109,6 +112,12 @@ const archiveDetail = (before: string): WireDeparture =>
     archive: ['archive'],
     bookkeeping: ['meta._inputs'],
   });
+
+/** 0.19.0's config: the old `phaseEnd` default, no `emptyBriefRetries`. */
+const configDefaults = body(
+  'templates.phaseEnd without the declined clause; no emptyBriefRetries',
+  { 'config-defaults': ['templates.phaseEnd', 'emptyBriefRetries'] },
+);
 
 /** A departure to Fastify's request-validation 400. */
 const validation = (before: string): WireDeparture => ({
@@ -245,6 +254,9 @@ export const WIRE_DEPARTURES: Readonly<Partial<Record<string, WireDeparture>>> =
     'updateMeta bookkeeping': body(`${inputsShown}, and _emptyBrief`, {
       bookkeeping: ['meta._emptyBrief', 'meta._inputs'],
     }),
+    // GET /config's new defaults (Decisions 234, 241, 270).
+    config: configDefaults,
+    'config not ready': configDefaults,
     // #247: a path that is not a meta is not queued (Decision 225).
     'synthesize unknown meta': {
       before: "202 { status: 'queued', owedPhase: null }",

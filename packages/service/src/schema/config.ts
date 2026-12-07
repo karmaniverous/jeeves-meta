@@ -22,7 +22,7 @@ export const DEFAULT_TEMPLATE_STRINGS = {
   phaseStart:
     ':gear: Started meta synthesis {{phase}} phase{{#if dirLink}} of <{{dirLink}}>{{/if}}',
   phaseEnd:
-    ':white_check_mark: Completed meta synthesis {{phase}} phase ({{tokens}} tokens / {{seconds}}s){{#if metaLink}} at <{{metaLink}}>{{/if}}',
+    ':white_check_mark: Completed meta synthesis {{phase}} phase ({{tokens}} tokens / {{seconds}}s){{#if declined}}: build declined ({{reason}}){{/if}}{{#if metaLink}} at <{{metaLink}}>{{/if}}',
   phaseError:
     ':x: Meta synthesis {{phase}} phase failed{{#if dirLink}} at <{{dirLink}}>{{/if}}\n   Error: {{error}}',
 } as const;
@@ -56,8 +56,8 @@ export const serviceConfigSchema = metaConfigSchema.extend({
   /** HTTP port for the service (default: 1938). */
   port: z.number().int().min(1).max(65535).default(1938),
 
-  /** Cron schedule for synthesis cycles (default: every 30 min). */
-  schedule: z.string().default('*/30 * * * *'),
+  /** Cron schedule for synthesis cycles (default: hourly; Decision 226). */
+  schedule: z.string().default('0 * * * *'),
 
   /** Messaging channel name (e.g. 'slack'). Legacy: also used as target if reportTarget is unset. */
   reportChannel: z.string().optional(),
@@ -126,6 +126,13 @@ export const serviceConfigSchema = metaConfigSchema.extend({
    * the architect of each meta it applies to, one meta per tick.
    */
   defaultSteer: z.string().optional(),
+
+  /**
+   * Consecutive empty architect briefs after which a meta is rejected
+   * (#232; Decisions 224, 234). Hot-reloadable; read when an empty brief is
+   * recorded, so a change neither rejects nor lifts existing rejections.
+   */
+  emptyBriefRetries: z.number().int().min(1).default(3),
 });
 
 /** Inferred type for service configuration. */
