@@ -75,6 +75,9 @@
       "releaseNotes": "npx git-cliff --tag sdk/${version} --unreleased --strip header"
     },
     "hooks": {
+      "before:init": [
+        "node ../../scripts/check-core-range.mjs"
+      ],
       "after:init": [
         "npm run lint",
         "npm run typecheck",

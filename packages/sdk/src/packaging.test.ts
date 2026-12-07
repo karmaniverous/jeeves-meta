@@ -58,7 +58,7 @@ describe('packaging', () => {
     expect(pkg.engines.node).toBe('>=24.22.2');
   });
 
-  it('releases as sdk/<version>, like core', () => {
+  it('releases as sdk/<version> with the core-range guard, like core', () => {
     const release = pkg['release-it'];
     expect(release.git.tagName).toBe('sdk/${version}');
     expect(release.github.releaseName).toBe(
@@ -70,6 +70,9 @@ describe('packaging', () => {
     expect(release.hooks['after:init']).toEqual(
       core['release-it'].hooks['after:init'],
     );
+    expect(release.hooks['before:init']).toEqual([
+      'node ../../scripts/check-core-range.mjs',
+    ]);
     expect(release.git.tagName.replace('sdk/', 'core/')).toBe(
       core['release-it'].git.tagName,
     );
