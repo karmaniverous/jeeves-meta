@@ -1,5 +1,6 @@
 /**
- * Tests for GET /metas/:path: crossRefs status and archive reads.
+ * Tests for GET /metas/:path: crossRefs status (archive reads are in
+ * `metas.archive.test.ts`).
  *
  * @module routes/metas.detail.test
  */
@@ -9,7 +10,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 import type { FastifyInstance } from 'fastify';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import { normalizePath } from '../normalizePath.js';
 import { createTestApp, makeTestDeps, makeTestWatcher } from './__testUtils.js';
@@ -122,100 +123,5 @@ describe('GET /metas/:path — crossRefs status', () => {
     expect(res.statusCode).toBe(200);
     const body = res.json<Record<string, unknown>>();
     expect(body).not.toHaveProperty('crossRefs');
-  });
-});
-
-describe('GET /metas/:path — archive reads', () => {
-  let app: FastifyInstance;
-  let ownerDir: string;
-  let metaDir: string;
-  const root = join(
-    tmpdir(),
-    `jeeves-meta-metas-archive-${Date.now().toString()}`,
-  );
-
-  beforeEach(() => {
-    ownerDir = join(root, `owner-${Date.now().toString()}`);
-    metaDir = join(ownerDir, '.meta');
-    mkdirSync(join(metaDir, 'archive'), { recursive: true });
-    writeFileSync(
-      join(metaDir, 'meta.json'),
-      JSON.stringify({
-        _id: '550e8400-e29b-41d4-a716-446655440010',
-        _generatedAt: '2026-03-08T07:00:00Z',
-      }),
-    );
-    writeFileSync(
-      join(metaDir, 'archive', '2026-03-08T07-00-00.000Z.json'),
-      JSON.stringify({ _id: 'a', archived: 'disk-a' }),
-    );
-    writeFileSync(
-      join(metaDir, 'archive', '2026-03-09T07-00-00.000Z.json'),
-      JSON.stringify({ _id: 'b', archived: 'disk-b' }),
-    );
-  });
-
-  afterEach(async () => {
-    await app.close();
-    rmSync(root, { recursive: true, force: true });
-  });
-
-  it('prefers watcher scan for archive history', async () => {
-    const scan = vi.fn().mockResolvedValue({
-      points: [
-        {
-          payload: {
-            file_path: `${normalizePath(metaDir)}/archive/2026-03-08T07-00-00.000Z.json`,
-            _id: 'a',
-            archived: 'watcher-a',
-          },
-        },
-        {
-          payload: {
-            file_path: `${normalizePath(metaDir)}/archive/2026-03-09T07-00-00.000Z.json`,
-            _id: 'b',
-            archived: 'watcher-b',
-          },
-        },
-      ],
-      cursor: null,
-    });
-
-    const watcher = makeTestWatcher([join(metaDir, 'meta.json')], scan);
-    app = createTestApp(makeDeps({ watcher: watcher }));
-    await app.ready();
-
-    const encoded = encodeURIComponent(normalizePath(ownerDir));
-    const res = await app.inject({
-      method: 'GET',
-      url: `/metas/${encoded}?includeArchive=true`,
-    });
-
-    expect(res.statusCode).toBe(200);
-    const body = res.json<{ archive: Array<{ archived: string }> }>();
-    expect(scan).toHaveBeenCalledTimes(1);
-    expect(body.archive.map((entry) => entry.archived)).toEqual([
-      'watcher-b',
-      'watcher-a',
-    ]);
-  });
-
-  it('falls back to disk reads when watcher scan fails', async () => {
-    const watcher = makeTestWatcher(
-      [join(metaDir, 'meta.json')],
-      vi.fn().mockRejectedValue(new Error('watcher down')),
-    );
-    app = createTestApp(makeDeps({ watcher: watcher }));
-    await app.ready();
-
-    const encoded = encodeURIComponent(normalizePath(ownerDir));
-    const res = await app.inject({
-      method: 'GET',
-      url: `/metas/${encoded}?includeArchive=1`,
-    });
-
-    expect(res.statusCode).toBe(200);
-    const body = res.json<{ archive: Array<{ archived: string }> }>();
-    expect(body.archive.map((entry) => entry.archived)).toEqual(['disk-b']);
   });
 });

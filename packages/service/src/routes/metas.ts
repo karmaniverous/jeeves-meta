@@ -12,17 +12,15 @@ import type { MetaResponse } from '@karmaniverous/jeeves-meta-core';
 
 import { capArg, MetaNotFound, MetaWatcherUnavailable } from '../api/errors.js';
 import type { MetaHandlers } from '../api/handlerTypes.js';
-import {
-  readArchiveFromDisk,
-  readArchiveFromWatcher,
-} from '../archive/readArchive.js';
+import { readArchiveFromDisk } from '../archive/readArchive.js';
 import { computeSummary } from '../discovery/computeSummary.js';
 import { getScopeFiles } from '../discovery/index.js';
 import { findNode, listMetas } from '../discovery/index.js';
 import { normalizePath } from '../normalizePath.js';
 import { phaseStatus } from '../phaseState/index.js';
 import { computeStalenessScore } from '../scheduling/index.js';
-import { DEFAULT_EXCLUDE_FIELDS, type RouteDeps } from './index.js';
+import type { RouteDeps } from './index.js';
+import { projectDetailMeta } from './projectMeta.js';
 
 /**
  * The `listMetas` and `metaDetail` handlers.
@@ -146,23 +144,10 @@ export function createMetasHandlers(
         await readFile(join(targetNode.metaPath, 'meta.json'), 'utf8'),
       ) as Record<string, unknown>;
 
-      // Field projection
+      // Field projection: the meta and its archive snapshots alike.
       const fieldList = query.fields?.split(',');
-
-      const projectMeta = (
-        m: Record<string, unknown>,
-      ): Record<string, unknown> => {
-        if (fieldList) {
-          const r: Record<string, unknown> = {};
-          for (const f of fieldList) r[f] = m[f];
-          return r;
-        }
-        const r: Record<string, unknown> = {};
-        for (const [k, v] of Object.entries(m)) {
-          if (!DEFAULT_EXCLUDE_FIELDS.has(k)) r[k] = v;
-        }
-        return r;
-      };
+      const projectMeta = (m: Record<string, unknown>) =>
+        projectDetailMeta(m, fieldList);
 
       // Compute scope
       const { scopeFiles, allFiles } = await getScopeFiles(targetNode, watcher);
@@ -239,21 +224,12 @@ export function createMetasHandlers(
             ? query.includeArchive
             : undefined;
 
-        try {
-          response.archive = await readArchiveFromWatcher(
-            watcher,
-            targetNode.metaPath,
-            config.metaArchiveProperty ?? {},
-            limit,
-            projectMeta,
-          );
-        } catch {
-          response.archive = await readArchiveFromDisk(
-            targetNode.metaPath,
-            limit,
-            projectMeta,
-          );
-        }
+        // Read from disk, whatever the watcher has indexed (#233).
+        response.archive = await readArchiveFromDisk(
+          targetNode.metaPath,
+          limit,
+          projectMeta,
+        );
       }
 
       return {
