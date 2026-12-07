@@ -320,9 +320,10 @@ When `reportTarget` (or, legacy, `reportChannel` alone) is set, the service send
 
 After setting `reportTarget`:
 
-1. Find the channel's archive meta: `meta_list` with `pathPrefix` set to the channel's archive directory (usually the directory whose name contains the channel ID).
-2. If a meta exists, disable it: `meta_update` with that path and `updates: { _disabled: true }`. The scheduler then skips it; an explicit `meta_trigger` would still run it.
-3. If none exists, create one and disable it at once: `meta_seed` with the channel's archive directory, then step 2. A directory with its own meta, even a disabled one, is left out of every parent meta's scope; without one, a parent meta (for example one over all channels) still synthesizes the channel's messages. Auto-seed skips a directory that already has a `.meta/`, so no `autoSeed` rule recreates it.
+1. Find the metas in the channel's archive: `meta_list` with `pathPrefix` set to the channel's archive directory (usually the directory whose name contains the channel ID). This lists the channel's own meta and any below it.
+2. Disable every meta it returns: `meta_update` with each path and `updates: { _disabled: true }`. `_disabled` applies to one meta, not to the metas below it. The scheduler then skips them; an explicit `meta_trigger` would still run one.
+3. If the channel directory itself has no meta, create one and disable it at once: `meta_seed` with the channel's archive directory, then step 2. A directory with its own meta, even a disabled one, is left out of every parent meta's scope; without one, a parent meta (for example one over all channels) still synthesizes the channel's messages.
+4. Make sure no `autoSeed` rule's `match` seeds directories inside the channel's archive (narrow the glob if one does). Auto-seed skips a directory that already has a `.meta/`, but a rule that matches subdirectories (per-month folders, say) keeps seeding new metas there, and they start enabled.
 
 ### Bootstrapping Signals
 
@@ -539,7 +540,7 @@ The plugin no longer injects these stats into the system prompt; call `meta_stat
 
 ### Executor timeouts
 
-**Symptom:** `meta_detail` shows `_error` with code `TIMEOUT` **Cause:** Subprocess took longer than configured timeout **Note:** The engine attempts partial recovery on builder timeouts. If the builder wrote partial output with an advanced `_state`, the state is saved (preserving existing content) and the error is recorded. This means progressive work is not lost on timeout — only the content update is skipped. **Fix:**
+**Symptom:** `meta_detail` shows `meta._error` with code `TIMEOUT` **Cause:** Subprocess took longer than configured timeout **Note:** The engine attempts partial recovery on builder timeouts. If the builder wrote partial output with an advanced `_state`, the state is saved (preserving existing content) and the error is recorded. This means progressive work is not lost on timeout — only the content update is skipped. **Fix:**
 
 1. Check if `_state` advanced (partial recovery succeeded) — subsequent cycles can continue from where the builder left off
 2. Check the gateway's `agents.defaults.subagents.runTimeoutSeconds` setting and increase it if needed
