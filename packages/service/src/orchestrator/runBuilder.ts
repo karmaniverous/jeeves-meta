@@ -85,11 +85,15 @@ export async function runBuilder(
     if (isSkip) {
       // ANNOUNCE_SKIP: preserve existing _content, bump _generatedAt only
       ps = builderSuccess(ps);
+      // A skip records its inputs but not a new brief: it built nothing
+      // from it, so the previous build's brief hash stands.
+      const skipRecord = builderRecord(currentMeta, related, startedAt);
+      skipRecord.brief = currentMeta._inputs?.builder?.brief;
       const skipUpdates: Partial<MetaJson> = {
         _builderTokens: result.tokens,
         _generatedAt: new Date().toISOString(),
         _error: undefined,
-        ...inputs,
+        _inputs: withRecord(currentMeta, { builder: skipRecord }),
       };
       const ancestorHash = hashAncestorBuilder(ctx.ancestorBuilder);
       if (ancestorHash) skipUpdates._ancestorBuilderHash = ancestorHash;

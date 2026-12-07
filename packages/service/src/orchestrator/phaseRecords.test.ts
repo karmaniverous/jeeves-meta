@@ -216,11 +216,17 @@ describe('runBuilder records _inputs.builder', () => {
     expect(stored()._content).toBe('built');
   });
 
-  it('on ANNOUNCE_SKIP, which keeps _content', async () => {
+  it('on ANNOUNCE_SKIP, keeping _content and the last build brief', async () => {
     spawn.mockResolvedValue({ output: 'ANNOUNCE_SKIP', tokens: 5 });
+    const lastBuild = {
+      startedAt: '2026-12-01T00:00:00.000Z',
+      brief: hashText('the old brief'),
+      childContent: {},
+      crossRefContent: {},
+    };
     await runBuilder(
       node,
-      { ...meta, _content: 'kept' },
+      { ...meta, _content: 'kept', _inputs: { builder: lastBuild } },
       builderOwed,
       config,
       executor,
@@ -228,7 +234,13 @@ describe('runBuilder records _inputs.builder', () => {
       'S',
     );
     expect(stored()._content).toBe('kept');
-    expect(stored()._inputs?.builder?.brief).toBe(hashText('the brief'));
+    const record = stored()._inputs?.builder;
+    // Nothing was built from the new brief, so its hash is not recorded.
+    expect(record?.brief).toBe(hashText('the old brief'));
+    expect(record?.startedAt).not.toBe(lastBuild.startedAt);
+    expect(record?.childContent).toEqual({
+      [node.children[0].ownerPath]: hashText('child'),
+    });
   });
 
   it('not on a failed build', async () => {
