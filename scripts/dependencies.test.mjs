@@ -33,7 +33,7 @@ describe('jeeves dependencies', () => {
     assert.match(range, /^\^0\.\d+\.\d+$/u);
   });
 
-  for (const dir of PACKAGES) {
+  for (const dir of PACKAGES.filter((d) => d !== 'core')) {
     it(`${dir} declares the same jeeves range as core`, () => {
       assert.equal(manifests[dir].dependencies[JEEVES], range);
     });
