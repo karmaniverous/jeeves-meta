@@ -2,8 +2,8 @@
  * @module test/wire/departures
  * The closed list of approved wire departures from the 0.19.0 baseline
  * (spec 4.4.2, Decision 184): each departing scenario, what 0.19.0
- * answered, the status and code it answers now, and the spec item that
- * allows the change. Pure data.
+ * answered, the status and code it answers now (or the 2xx body paths that
+ * changed), and the spec item that allows the change. Pure data.
  */
 
 /**
@@ -14,16 +14,21 @@
  * - `decode`: a `:path` decoded once (Decision 202).
  * - `readiness`: a route matched as ungated during start-up (Decision 199).
  * - `watcher`: `GET /metas` with the watcher down (Decision 216).
- * - `owed-phase`: a 2xx body whose owed phases follow the owed-phase rule
- *   (0.21.0 spec, Decisions 284(b) and 289).
+ * - `body`: a 2xx body that changed only at listed paths, each under the
+ *   0.21.0 item that allows it ({@link BodyChange}; Decisions 270, 289).
  */
 export type DepartureItem =
-  | 'error-body'
-  | 'validation'
-  | 'decode'
-  | 'readiness'
-  | 'watcher'
-  | 'owed-phase';
+  'error-body' | 'validation' | 'decode' | 'readiness' | 'watcher' | 'body';
+
+/**
+ * The 0.21.0 item that allows a changed path in a 2xx body.
+ *
+ * - `owed-phase`: owed phases follow the owed-phase rule (Decisions
+ *   284(b), 289).
+ * - `error-code`: `GET /metas` items' `errorCode` (Decision 234).
+ * - `input-status`: `/preview`'s `inputStatus` fields (Decision 259).
+ */
+export type BodyChange = 'owed-phase' | 'error-code' | 'input-status';
 
 /** One approved departure. */
 export interface WireDeparture {
@@ -36,21 +41,29 @@ export interface WireDeparture {
   /** The `code` of the new error body (error statuses only). */
   code?: string;
   /**
-   * A 2xx body that changed (`owed-phase`): the dotted paths whose values
-   * differ from 0.19.0. Every other part of the body is unchanged.
+   * A 2xx body that changed (`body`): the dotted paths whose values differ
+   * from 0.19.0, by the item that allows each. `*` matches every array
+   * index. Every other part of the body is unchanged.
    */
-  changed?: readonly string[];
+  changed?: Readonly<Partial<Record<BodyChange, readonly string[]>>>;
 }
 
-/** An owed-phase departure: same 200, only `changed` differs. */
-const owedPhase = (
+/** A 2xx body departure: same 200, only the `changed` paths differ. */
+const body = (
   before: string,
-  changed: readonly string[],
-): WireDeparture => ({ before, item: 'owed-phase', status: 200, changed });
+  changed: Readonly<Partial<Record<BodyChange, readonly string[]>>>,
+): WireDeparture => ({ before, item: 'body', status: 200, changed });
 
 /** 0.19.0 retried `alpha-error`'s builder, which has no brief (#232). */
 const retriedBuilder =
   "alpha-error (a failed builder with no _builder) owed 'builder', band 2";
+
+/** 0.19.0's `inputStatus` had no edit or child-content fields. */
+const noNewInputs = 'inputStatus without scopeEdited and childContentChanged';
+const newInputStatus = [
+  'inputStatus.scopeEdited',
+  'inputStatus.childContentChanged',
+];
 
 /** A departure to Fastify's request-validation 400. */
 const validation = (before: string): WireDeparture => ({
@@ -146,9 +159,20 @@ export const WIRE_DEPARTURES: Readonly<Partial<Record<string, WireDeparture>>> =
       status: 200,
     },
     // The owed-phase rule: no brief owes the architect (Decisions 284(b), 289).
-    status: owedPhase(`nextPhase: ${retriedBuilder}`, ['health.nextPhase']),
-    'queue empty': owedPhase(retriedBuilder, ['automatic']),
-    'queue pending and current': owedPhase(retriedBuilder, ['automatic']),
+    status: body(`nextPhase: ${retriedBuilder}`, {
+      'owed-phase': ['health.nextPhase'],
+    }),
+    'queue empty': body(retriedBuilder, { 'owed-phase': ['automatic'] }),
+    'queue pending and current': body(retriedBuilder, {
+      'owed-phase': ['automatic'],
+    }),
+    // /preview's inputStatus gains two fields (Decision 259).
+    'preview targeted': body(noNewInputs, {
+      'input-status': newInputStatus,
+    }),
+    'preview corpus-wide': body(noNewInputs, {
+      'input-status': newInputStatus,
+    }),
     'listMetas watcher unreachable': {
       before: '500 INTERNAL_ERROR with the raw cause',
       item: 'watcher',

@@ -5,7 +5,8 @@
  * byte for byte, what 0.19.0 sent (`test/wire/wire-0.19.0.json`), unless
  * the scenario is an approved departure (`test/wire/departures`): an error
  * reply in Fastify's standard body with its listed code, a reply that now
- * succeeds, or a 2xx body that differs only at its listed paths.
+ * succeeds, or a 2xx body that differs only at its listed paths (`*`
+ * matching every array index).
  */
 
 import { readFileSync } from 'node:fs';
@@ -121,15 +122,34 @@ describe('approved departures', () => {
       expect(JSON.stringify(parsed)).toBe(now.body);
       const nowBody = JSON.parse(now.body) as Record<string, unknown>;
       const wasBody = JSON.parse(was.body) as Record<string, unknown>;
-      for (const path of departure.changed ?? []) {
-        expect(valueAt(nowBody, path)).not.toEqual(valueAt(wasBody, path));
-        removeAt(nowBody, path);
-        removeAt(wasBody, path);
+      const listed = Object.values(departure.changed ?? {}).flat();
+      expect(listed.length).toBeGreaterThan(0);
+      for (const pattern of listed) {
+        const paths = expand(nowBody, pattern);
+        expect(paths.length).toBeGreaterThan(0);
+        for (const path of paths) {
+          expect(valueAt(nowBody, path)).not.toEqual(valueAt(wasBody, path));
+          removeAt(nowBody, path);
+          removeAt(wasBody, path);
+        }
       }
       expect(nowBody).toEqual(wasBody);
     },
   );
 });
+
+/** A dotted path with each `*` replaced by every index found in `body`. */
+function expand(body: Record<string, unknown>, pattern: string): string[] {
+  const star = pattern.indexOf('*');
+  if (star === -1) return [pattern];
+  const head = pattern.slice(0, Math.max(0, star - 1));
+  const node = head === '' ? body : valueAt(body, head);
+  const keys = Array.isArray(node) ? node.map((_, i) => String(i)) : [];
+  const prefix = head === '' ? '' : `${head}.`;
+  return keys.flatMap((key) =>
+    expand(body, `${prefix}${key}${pattern.slice(star + 1)}`),
+  );
+}
 
 /** The value at a dotted path. */
 function valueAt(body: Record<string, unknown>, path: string): unknown {

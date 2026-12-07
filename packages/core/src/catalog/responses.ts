@@ -48,6 +48,8 @@ export const metasItemSchema = z.looseObject({
   stalenessSeconds: z.number().nullable().optional(),
   lastSynthesized: z.string().nullable().optional(),
   hasError: z.boolean().optional(),
+  /** The meta's `_error.code`, or `null` (Decision 234). */
+  errorCode: z.string().nullable().optional(),
   locked: z.boolean().optional(),
   disabled: z.boolean().optional(),
   architectTokens: z.number().nullable().optional(),
@@ -155,6 +157,10 @@ const previewDetailSchema = z.object({
     criticChanged: z.boolean(),
     crossRefsDeclChanged: z.boolean(),
     crossRefContentChanged: z.boolean(),
+    /** An own scope file changed since the last build or attempt. */
+    scopeEdited: z.boolean(),
+    /** A child's `_content` changed since the last build. */
+    childContentChanged: z.boolean(),
   }),
   architectInvalidators: z.array(z.string()),
 });

@@ -37,6 +37,11 @@ export const metasQuerySchema = z.object({
   locked: boolQueryParam.optional().describe('Filter by lock state.'),
   /** Only disabled (`true`) or enabled (`false`) metas. */
   disabled: boolQueryParam.optional().describe('Filter by disabled state.'),
+  /** Only metas whose `_error.code` is exactly this (Decision 234). */
+  errorCode: z
+    .string()
+    .optional()
+    .describe('Only metas whose _error.code is exactly this.'),
   /** Comma-separated fields to project on each item. */
   fields: z
     .string()

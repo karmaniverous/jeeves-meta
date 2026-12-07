@@ -42,7 +42,7 @@ Full detail for a single meta, with optional archive history. Includes `phaseSta
 
 ### meta_preview
 
-Dry-run for the next synthesis candidate. Shows scope files, delta files, architect trigger reasons, steer status, structure changes, and the phase that would execute next — without running any LLM calls. Includes `phaseState`, `owedPhase` (the phase that would run), `inputStatus` (informational flags: structureHash, steerChanged, architectChanged, criticChanged, crossRefsDeclChanged, crossRefContentChanged), and `architectInvalidators` (list of reasons architect was triggered, e.g. `structureHash`, `steer`, `_crossRefs`, `firstRun`, `architectEvery`). Use before `meta_trigger` to understand what will happen.
+Dry-run for the next synthesis candidate. Shows scope files, delta files, architect trigger reasons, steer status, structure changes, and the phase that would execute next — without running any LLM calls. Includes `phaseState`, `owedPhase` (the phase that would run), `inputStatus` (informational flags: structureHash, steerChanged, architectChanged, criticChanged, crossRefsDeclChanged, crossRefContentChanged, scopeEdited, childContentChanged; the last two report an own scope file edited, or a child's content changed, since the last build), and `architectInvalidators` (list of reasons architect was triggered, e.g. `structureHash`, `steer`, `_crossRefs`, `firstRun`, `architectEvery`). Use before `meta_trigger` to understand what will happen.
 
 **Parameters:**
 

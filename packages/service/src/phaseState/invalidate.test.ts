@@ -95,7 +95,42 @@ describe('computeInvalidation', () => {
       criticChanged: false,
       crossRefsDeclChanged: false,
       crossRefContentChanged: false,
+      scopeEdited: false,
+      childContentChanged: false,
     });
+  });
+
+  it('reports an own-file edit and a child content change', async () => {
+    const file = `${dir}/owner/edited.md`;
+    mkdirSync(`${dir}/owner/child/.meta`, { recursive: true });
+    writeFileSync(file, 'edited after the last build');
+    writeFileSync(
+      `${dir}/owner/child/.meta/meta.json`,
+      JSON.stringify({ _content: 'v2' }),
+    );
+    const child: MetaNode = {
+      ownerPath: `${dir}/owner/child`,
+      metaPath: `${dir}/owner/child/.meta`,
+      treeDepth: 1,
+      children: [],
+      parent: node,
+    };
+    node.children.push(child);
+    const meta = built({
+      _structureHash: computeStructureHash([file]),
+      _inputs: {
+        ...inputs(),
+        builder: {
+          startedAt: T,
+          childContent: { [child.ownerPath]: hashText('v1') },
+          crossRefContent: {},
+        },
+      },
+    });
+    const { inputStatus } = await run(meta, [file]);
+    expect(inputStatus.scopeEdited).toBe(true);
+    expect(inputStatus.childContentChanged).toBe(true);
+    expect(inputStatus.crossRefContentChanged).toBe(false);
   });
 
   it('reports detected changes and the rule reasons together', async () => {

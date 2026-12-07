@@ -63,6 +63,10 @@ export interface InputStatus {
   criticChanged: boolean;
   crossRefsDeclChanged: boolean;
   crossRefContentChanged: boolean;
+  /** An own scope file changed since the last build or attempt. */
+  scopeEdited: boolean;
+  /** A child's `_content` changed since the last build. */
+  childContentChanged: boolean;
 }
 
 /** Result of computing invalidation for a single meta. */
@@ -118,6 +122,8 @@ export async function computeInvalidation(
       crossRefsDeclChanged: changes.includes('_crossRefs'),
       crossRefContentChanged:
         detection.builderChanges.includes('crossRefContent'),
+      scopeEdited: detection.builderChanges.includes('scopeEdited'),
+      childContentChanged: detection.builderChanges.includes('childContent'),
     },
     detection,
   };
