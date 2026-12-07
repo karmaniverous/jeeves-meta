@@ -76,7 +76,8 @@ export interface WatcherClient {
    * Kept, optional, for test doubles that define it: the wire harness's
    * watcher double, which answers 0.19.0's archive scans when
    * `scripts/capture-wire.ts` runs it at that tag, and the route tests'
-   * `makeTestWatcher`, which asserts that no archive read scans.
+   * `makeTestWatcher`, whose `scan` mock `metas.archive.test.ts` asserts is
+   * never called.
    *
    * @param request - Scan filter, pagination, and projection options.
    * @returns Matching points and the next cursor.

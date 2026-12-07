@@ -94,7 +94,6 @@ describe('orchestratePhase', () => {
     watcher = {
       walk: vi.fn().mockResolvedValue([]),
       registerRules: vi.fn().mockResolvedValue(undefined),
-      scan: vi.fn().mockResolvedValue({ points: [] }),
     };
     spawn = vi.fn<MetaExecutor['spawn']>().mockResolvedValue({
       output: 'Fresh builder brief',
