@@ -1,5 +1,6 @@
 /**
- * Copies skill files to dist/skills/ for plugin packaging.
+ * Copies each skill directory (SKILL.md plus any references/ and scripts/)
+ * to dist/skills/ for plugin packaging.
  */
 
 /* global console */
@@ -15,12 +16,11 @@ const DIST_DIR = path.join(ROOT, 'dist', 'skills');
 for (const entry of fs.readdirSync(SKILLS_DIR, { withFileTypes: true })) {
   if (!entry.isDirectory()) continue;
 
-  const srcFile = path.join(SKILLS_DIR, entry.name, 'SKILL.md');
-  if (!fs.existsSync(srcFile)) continue;
+  const srcDir = path.join(SKILLS_DIR, entry.name);
+  if (!fs.existsSync(path.join(srcDir, 'SKILL.md'))) continue;
 
   const outDir = path.join(DIST_DIR, entry.name);
-  fs.mkdirSync(outDir, { recursive: true });
-  fs.copyFileSync(srcFile, path.join(outDir, 'SKILL.md'));
+  fs.cpSync(srcDir, outDir, { recursive: true });
 
-  console.log('Copied: dist/skills/' + entry.name + '/SKILL.md');
+  console.log('Copied: dist/skills/' + entry.name + '/');
 }

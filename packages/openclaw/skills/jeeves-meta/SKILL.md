@@ -116,6 +116,7 @@ Queue management: list pending items, clear the queue, or abort current synthesi
 - **Checking queue state:** `meta_queue` with action `list`
 - **Clearing queued work:** `meta_queue` with action `clear`
 - **Aborting stuck synthesis:** `meta_queue` with action `abort`
+- **Service healthy but no cycle completes, metas stale:** follow `references/stall-diagnosis.md` in this skill's directory (diagnose only; the owner approves any fix)
 - **Disabling a meta:** `meta_update` with path and `updates: { _disabled: true }`
 - **Re-enabling a meta:** `meta_update` with path and `updates: { _disabled: null }`
 - **Changing steer via API:** `meta_update` with path and `updates: { _steer: "new focus" }`

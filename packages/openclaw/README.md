@@ -8,7 +8,7 @@ OpenClaw plugin for [jeeves-meta](https://github.com/karmaniverous/jeeves-meta/t
 - **SDK client** — every tool calls the running service through `@karmaniverous/jeeves-meta-sdk`
 - **Phase-state awareness** — tools expose per-meta `phaseState`, `owedPhase`, and phase-state summary from the service's phase-state machine
 - **Lazy config** — registers with no config; `configRoot` is resolved when a tool needs it
-- **Consumer skill** — `jeeves-meta` skill shipped through the plugin manifest
+- **Consumer skill** — `jeeves-meta` skill shipped through the plugin manifest, with a stall-diagnosis reference (eferences/stall-diagnosis.md) and log-analysis scripts
 
 ## Plugin Lifecycle
 
