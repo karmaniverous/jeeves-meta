@@ -120,12 +120,26 @@ describe('a dependency-only release', () => {
         .split(/^## \[0\.1\.1\][^\n]*\n/mu)[1]
         .split(/^## \[0\.1\.0\]/mu)[0];
       assert.equal(releaseOnly.trim(), 'No changes to this package.');
+      // A version with changes besides its release commit lists them, with
+      // no placeholder.
+      const firstRelease = changelog.split(/^## \[0\.1\.0\][^\n]*\n/mu)[1];
+      assert.match(firstRelease, /^- First feature$/mu);
+      assert.doesNotMatch(firstRelease, /No changes to this package/u);
       assert.match(changelog, /^## \[0\.1\.0\] - \d{4}-\d{2}-\d{2}$/mu);
       assert.doesNotMatch(changelog, /Release @karmaniverous|chore: release/u);
 
       const notes = runHook(release.github.releaseNotes, '0.2.0', pkgDir);
       assert.match(notes, /^### 📦 Dependencies$/mu);
       assert.match(notes, /Update zod to \^4\.1\.0/u);
+
+      // A release with no commits in the package path still gets
+      // non-empty release notes.
+      git(pkgDir, 'tag', `${dir}/0.2.0`);
+      const emptyNotes = runHook(release.github.releaseNotes, '0.3.0', pkgDir);
+      assert.equal(
+        emptyNotes.replace(/^## \[0\.3\.0\][^\n]*\n/u, '').trim(),
+        'No changes to this package.',
+      );
     });
 
     it(`lists a hand-written commit starting "chore: release" in ${dir}`, () => {
