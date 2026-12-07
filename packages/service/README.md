@@ -90,7 +90,7 @@ Every non-2xx response is Fastify's standard body, `{ statusCode, code?, error, 
 | `JEEVES_CONFIG_INVALID` | 400 | `POST /config/apply`: the merged config is invalid |
 | `JEEVES_RESPONSE_VALIDATION` | 500 | The service's own reply failed its schema (a bug; report it) |
 
-An unexpected failure is a 500 with no `code` and a generic message; the cause is in the service log. No response carries `Retry-After`. Upgrading from 0.19: see [Migrating to 0.20](guides/migrating-to-0.20.md).
+An unexpected failure is a 500 with no `code` and a generic message; the cause is in the service log. No response carries `Retry-After`. Upgrading from 0.19: see [Migrating to 0.20](guides/migrating-to-0.20.md). Upgrading from 0.20: see [Migrating to 0.21](guides/migrating-to-0.21.md).
 
 ## Configuration
 

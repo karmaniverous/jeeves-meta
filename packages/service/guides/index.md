@@ -8,6 +8,7 @@ children:
   - ./architecture.md
   - ./cli.md
   - ./migrating-to-0.20.md
+  - ./migrating-to-0.21.md
   - ../CHANGELOG.md
 ---
 
@@ -20,4 +21,5 @@ children:
 - [Architecture](./architecture.md) — Service components, data flow, virtual rules, and port allocation.
 - [CLI Reference](./cli.md) — All commands with usage.
 - [Migrating to 0.20](./migrating-to-0.20.md) — Error codes, request validation and the Node.js floor in 0.20.
+- [Migrating to 0.21](./migrating-to-0.21.md) — Change detection against what each phase ran with, `defaultSteer`, and what to review in 0.21.
 - [Changelog](../CHANGELOG.md) — Release history for `@karmaniverous/jeeves-meta`.

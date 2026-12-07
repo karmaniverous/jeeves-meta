@@ -130,7 +130,8 @@ npm run docs        # generate TypeDoc documentation
 
 - **[Service Guides](packages/service/guides/index.md)** — concepts, configuration, orchestration, scheduling, architecture
 - **[CLI Reference](packages/service/guides/cli.md)** — all CLI commands with usage
-- **[Migrating to 0.20](packages/service/guides/migrating-to-0.20.md)** � error codes, request validation, Node.js 24.22.2
+- **[Migrating to 0.20](packages/service/guides/migrating-to-0.20.md)** — error codes, request validation, Node.js 24.22.2
+- **[Migrating to 0.21](packages/service/guides/migrating-to-0.21.md)** — change detection, `defaultSteer`, what to review
 - **[Plugin Guides](packages/openclaw/guides/index.md)** — setup, tools reference, virtual rules
 
 ## License

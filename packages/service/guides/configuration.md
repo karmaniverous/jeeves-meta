@@ -18,7 +18,7 @@ The service reads a JSON config file specified via `--config` flag or `JEEVES_ME
 | `maxArchive` | integer | `20` | Maximum archive snapshots per meta (min 1) |
 | `maxLines` | integer | `500` | Max context lines in subprocess prompts (min 50) |
 | `thinking` | string | `"low"` | Thinking level for spawned sessions |
-| `skipUnchanged` | boolean | `true` | Skip candidates with no file changes |
+| `skipUnchanged` | boolean | `true` | `true`: a meta rebuilds only when its inputs change. `false`: every built meta's builder re-runs each time Tier 2 scans it, even with no change, so backoff never engages |
 | `metaProperty` | object | — (required) | Watcher metadata for live meta.json files. Avoid underscore-prefixed keys (e.g. `_meta`) — they may conflict with watcher reserved fields and break rendering. |
 | `metaArchiveProperty` | object | — (required) | Watcher metadata for archive snapshots. Same underscore-prefix caveat as `metaProperty`. |
 
