@@ -1,8 +1,8 @@
 /**
  * The 0.21.0 departures from the 0.19.0 replay baseline, as of PR C1
- * (0.21.0 Dev Plan task 23; Decisions 270, 289, 293): #247's 404, `GET
- * /metas` items' `errorCode`, `/preview`'s `inputStatus` fields, and the
- * owed-phase rule's changes. Any other 0.21.0 departure fails here until
+ * (0.21.0 Dev Plan task 23; Decisions 270, 289, 293): #247's 404, the
+ * `errorCode` of `GET /metas` items, the `inputStatus` fields of
+ * `/preview`, and the owed-phase rule's changes. Any other 0.21.0 departure fails here until
  * this list names it.
  *
  * @module api/departures021.test

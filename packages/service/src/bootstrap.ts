@@ -170,8 +170,10 @@ export async function startService(
         logger,
       );
 
-      // Invalidate cache only when a phase was actually executed
-      if (result.executed) cache.invalidate();
+      // Every orchestration may write meta.json, even one that runs no
+      // phase (an empty-scope settle, a skipUnchanged bump), so the cached
+      // list never outlives a phase write (#248, Decision 237).
+      cache.invalidate();
 
       const durationMs = Date.now() - startMs;
 

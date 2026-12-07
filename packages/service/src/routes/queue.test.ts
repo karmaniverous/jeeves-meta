@@ -86,7 +86,9 @@ describe('queue routes', () => {
     queue.setCurrentPhase(ownerDir, 'builder');
     const abort = vi.fn();
 
-    app = createTestApp(makeTestDeps({ queue, executor: { abort } }));
+    const deps = makeTestDeps({ queue, executor: { abort } });
+    const invalidate = vi.spyOn(deps.cache, 'invalidate');
+    app = createTestApp(deps);
     await app.ready();
 
     const res = await app.inject({ method: 'POST', url: '/synthesize/abort' });
@@ -97,6 +99,8 @@ describe('queue routes', () => {
     expect(body.phase).toBe('builder');
     expect(abort).toHaveBeenCalledTimes(1);
     expect(existsSync(join(metaDir, '.lock'))).toBe(false);
+    // The failed phase is a write the cached meta list must not outlive.
+    expect(invalidate).toHaveBeenCalled();
 
     rmSync(root, { recursive: true, force: true });
   });

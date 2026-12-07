@@ -75,11 +75,11 @@ When the meta has `_crossRefs`, the response includes a `crossRefs` status array
 
 ## meta_preview
 
-Dry-run: show what inputs would be gathered for the next synthesis cycle.
+Forecast: show what the next synthesis of a meta would run and with which inputs, without saving anything. It runs change detection and the owed-phase rule in memory, so it can differ from `meta_list`, `meta_detail` and `meta_queue` only by changes the scheduler has not detected yet, which `inputStatus` and `architectInvalidators` name. Without a path it previews the meta the scheduler would pick next.
 
 **Parameters:**
 
-- `path` (string, optional) — specific path, or omit for stalest candidate
+- `path` (string, optional) — specific path, or omit for the meta the scheduler would pick next
 
 **Response:** `{ path, staleness, architectWillRun, architectReason, scope, estimatedTokens, owedPhase, priorityBand, phaseState, inputStatus, architectInvalidators }`
 
@@ -87,17 +87,19 @@ The `scope` object includes:
 
 - `ownedFiles` (number) — total scope file count
 - `childMetas` (number) — direct child meta count
-- `deltaFiles` (array) — files modified since last synthesis, capped at `previewDeltaFilesCap`
+- `deltaFiles` (array) — files modified since the builder last started (every scope file for a meta never built), capped at `previewDeltaFilesCap`
 - `deltaCount` (number) — total delta file count before cap
 - `deltaFilesTruncated` (boolean) — true when `deltaCount > previewDeltaFilesCap` (some delta files omitted from `deltaFiles`)
 
 ## meta_trigger
 
-Enqueue synthesis for a specific meta or the stalest candidate.
+Enqueue synthesis for a specific meta or the meta the scheduler would pick next.
 
 **Parameters:**
 
-- `path` (string, optional) — specific path, or omit for stalest candidate
+- `path` (string, optional) — specific path, or omit for the scheduler's next pick
+
+A path with no `.meta/meta.json` fails with `META_NOT_FOUND` (404) and queues nothing. A meta rejected for repeated empty architect briefs is lifted by the trigger: its error is cleared and it is queued with `owedPhase: "architect"`.
 
 **Response (path-targeted):** `{ status: "queued"|"skipped", path, owedPhase, queuePosition, alreadyQueued }` **Response (corpus-wide):** `{ status: "queued", path, owedPhase, queuePosition, alreadyQueued }`, or `{ status: "skipped", message }` when nothing is stale. Fails with `META_WATCHER_UNAVAILABLE` (503) when the watcher is unreachable.
 

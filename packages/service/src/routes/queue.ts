@@ -133,6 +133,8 @@ export function createQueueHandlers(
       const metaJsonPath = join(metaDir, 'meta.json');
       await writeFile(lockPath, JSON.stringify(updated, null, 2) + '\n');
       await copyFile(lockPath, metaJsonPath);
+      // A phase write: the cached list must not outlive it (Decision 237).
+      deps.cache.invalidate();
     } catch {
       // Best-effort — meta may be unreadable
     }

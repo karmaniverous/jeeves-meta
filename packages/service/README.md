@@ -56,10 +56,10 @@ jeeves-meta service install --config /path/to/jeeves-meta/config.json
 
 | Method | Path | Description |
 | --- | --- | --- |
-| GET | `/status` | Service health, queue state, dependency checks, phase-state summary. Meta counts come from the last meta list (at most 60 s old, refreshed in the background), so the check never waits on a corpus walk. |
+| GET | `/status` | Service health, queue state, dependency checks, phase-state summary. Meta counts and `nextPhase` come from the last meta list (at most 60 s old, refreshed in the background), so the check never waits on a corpus walk; right after a write, one call can trail `GET /metas` and `GET /queue` until that refresh lands. |
 | GET | `/metas` | List metas with summary stats and per-meta projection. Each item includes the stored `phaseState`, the `owedPhase` the owed-phase rule gives it, and `errorCode` (`_error.code`, or `null`); `errorCode=<code>` filters by an exact code. |
 | GET | `/metas/:path` | Full detail for a single meta, with optional archive history. Response includes the stored `phaseState`, the rule's `owedPhase` and `crossRefs`. |
-| GET | `/preview` | Forecast for the next synthesis: runs change detection and the owed-phase rule without saving anything. It can differ from `/queue`, `/status` and `GET /metas` only by changes not yet detected, which `inputStatus` and `architectInvalidators` name. Without `path`, it names the meta the scheduler would pick next (a dry run of its selection) |
+| GET | `/preview` | Forecast for the next synthesis (the status routes `GET /metas`, `GET /metas/:path`, `GET /queue` and `GET /status` all take `owedPhase` from the same owed-phase rule): runs change detection and the owed-phase rule without saving anything. It can differ from `/queue`, `/status` and `GET /metas` only by changes not yet detected, which `inputStatus` and `architectInvalidators` name. Without `path`, it names the meta the scheduler would pick next (a dry run of its selection) |
 | POST | `/synthesize` | Enqueue a manual synthesis: a given path (404 if it has no `meta.json`; a rejected meta is lifted and owes the architect), or else the meta the scheduler would pick next |
 | POST | `/synthesize/abort` | Abort the currently running synthesis |
 | POST | `/seed` | Create `.meta/` directory + meta.json (optional `crossRefs`, `steer`) |
