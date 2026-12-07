@@ -25,16 +25,12 @@ import {
 import type { ProgressEvent } from '../progress/index.js';
 import { readMetaJson } from '../readMetaJson.js';
 import { isStale } from '../scheduling/staleness.js';
-import type {
-  MetaConfig,
-  MetaJson,
-  PhaseName,
-  PhaseState,
-} from '../schema/index.js';
+import type { MetaJson, PhaseName, PhaseState } from '../schema/index.js';
 import { computeStructureHash } from '../structureHash.js';
 import { handleEmptyScope, isEmptyScope } from './emptyScope.js';
 import {
   persistPhaseState,
+  type PhaseConfig,
   type PhaseResult,
   runArchitect,
   runBuilder,
@@ -75,7 +71,7 @@ export interface OrchestratePhaseResult {
  * and selects the best phase candidate corpus-wide.
  */
 export async function orchestratePhase(
-  config: MetaConfig,
+  config: PhaseConfig,
   executor: MetaExecutor,
   watcher: WatcherClient,
   targetPath?: string,
@@ -201,7 +197,7 @@ export async function orchestratePhase(
  * Resolves the owed phase at execution time (not enqueue time).
  */
 async function orchestrateTargeted(
-  config: MetaConfig,
+  config: PhaseConfig,
   executor: MetaExecutor,
   watcher: WatcherClient,
   targetPath: string,
@@ -264,7 +260,7 @@ async function executePhase(
   currentMeta: MetaJson,
   phaseState: PhaseState,
   phase: PhaseName,
-  config: MetaConfig,
+  config: PhaseConfig,
   executor: MetaExecutor,
   watcher: WatcherClient,
   structureHash: string,
@@ -281,6 +277,9 @@ async function executePhase(
     structureHash,
     onProgress,
     logger,
+    // The previous build's time for a pre-0.21 meta's context, read before
+    // the phase runs (Decision 276; the sequence runner takes this over).
+    { previousBuildAt: currentMeta._generatedAt },
   );
 
   return {

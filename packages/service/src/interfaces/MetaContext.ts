@@ -20,7 +20,7 @@ export interface MetaContext {
   /** All files in scope (absolute paths). */
   scopeFiles: string[];
 
-  /** Files changed since _generatedAt (absolute paths). */
+  /** Files changed since the builder last started (absolute paths). */
   deltaFiles: string[];
 
   /** Child _content outputs, keyed by relative path. */
@@ -28,6 +28,9 @@ export interface MetaContext {
 
   /** Cross-referenced meta _content outputs, keyed by owner path. */
   crossRefMetas: Record<string, unknown>;
+
+  /** Cross-ref owner paths whose `_content` is new to this build. */
+  newCrossRefs?: string[];
 
   /** _content from the last cycle, or null on first run. */
   previousContent: string | null;

@@ -68,8 +68,18 @@ describe('readRelatedMetas', () => {
 
     expect(result).toEqual({
       children: [
-        { path: archived, content: 'a', changedAt: '2026-12-02T00:00:00.000Z' },
-        { path: plain, content: 'p', changedAt: '2026-12-03T00:00:00.000Z' },
+        {
+          path: archived,
+          content: 'a',
+          changedAt: '2026-12-02T00:00:00.000Z',
+          generatedAt: '2026-12-05T00:00:00.000Z',
+        },
+        {
+          path: plain,
+          content: 'p',
+          changedAt: '2026-12-03T00:00:00.000Z',
+          generatedAt: '2026-12-03T00:00:00.000Z',
+        },
       ],
       crossRefs: [{ path: xref, content: 'x', changedAt: undefined }],
     });

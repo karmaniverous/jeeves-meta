@@ -1,0 +1,138 @@
+/**
+ * What the three phase runners share: their config and result types, the
+ * lock-staged write, and the failure path.
+ *
+ * @module orchestrator/phaseCommon
+ */
+
+import { randomUUID } from 'node:crypto';
+import { copyFile, writeFile } from 'node:fs/promises';
+import { join } from 'node:path';
+
+import { toMetaError } from '../errors.js';
+import { hashText } from '../inputs/index.js';
+import type { MetaExecutor } from '../interfaces/index.js';
+import { phaseFailed } from '../phaseState/index.js';
+import type { ProgressEvent } from '../progress/index.js';
+import type { ServiceConfig } from '../schema/config.js';
+import type {
+  MetaConfig,
+  MetaError,
+  MetaJson,
+  PhaseName,
+  PhaseState,
+} from '../schema/index.js';
+
+/** Config a phase reads: core config plus the service's `defaultSteer`. */
+export type PhaseConfig = MetaConfig & Pick<ServiceConfig, 'defaultSteer'>;
+
+/** Callback for synthesis progress events. */
+export type ProgressCallback = (event: ProgressEvent) => void | Promise<void>;
+
+/** Result of running a single phase. */
+export interface PhaseResult {
+  /** Whether the phase executed (vs. was skipped). */
+  executed: boolean;
+  /** Updated phase state after execution. */
+  phaseState: PhaseState;
+  /** Updated meta.json content (if written). */
+  updatedMeta?: MetaJson;
+  /** Error if the phase failed. */
+  error?: MetaError;
+  /** Whether the full cycle is now complete (all phases fresh). */
+  cycleComplete?: boolean;
+}
+
+/** Shared base options for all finalize calls. */
+export interface FinalizeBase {
+  metaPath: string;
+  current: MetaJson;
+  config: MetaConfig;
+  structureHash: string;
+}
+
+/**
+ * SHA-256 of the ancestor's `_builder` text, for observability.
+ *
+ * @param ancestorBuilder - The nearest ancestor's brief, if any.
+ * @returns Its hash, or undefined when there is none.
+ */
+export function hashAncestorBuilder(
+  ancestorBuilder: string | undefined,
+): string | undefined {
+  return ancestorBuilder ? hashText(ancestorBuilder) : undefined;
+}
+
+/** Write updated meta with phase state via lock staging. */
+export async function persistPhaseState(
+  base: FinalizeBase,
+  phaseState: PhaseState,
+  updates: Partial<MetaJson>,
+): Promise<MetaJson> {
+  const lockPath = join(base.metaPath, '.lock');
+  const metaJsonPath = join(base.metaPath, 'meta.json');
+
+  const merged: MetaJson = {
+    ...base.current,
+    ...updates,
+    _phaseState: phaseState,
+    _structureHash: base.structureHash,
+  };
+
+  if (!merged._id) {
+    merged._id = randomUUID();
+  }
+
+  // Clean undefined
+  if (merged._error === undefined) delete merged._error;
+
+  await writeFile(lockPath, JSON.stringify(merged, null, 2) + '\n');
+  await copyFile(lockPath, metaJsonPath);
+  return merged;
+}
+
+/**
+ * Handle phase failure (abort or error).
+ *
+ * Shared error path for all three phase executors. When the executor was
+ * aborted, returns immediately without persisting (abort route handles it).
+ * Otherwise, transitions the phase to failed and persists the error with
+ * any additional updates (an architect attempt's `_inputs`, a builder's
+ * recovered `_state`).
+ */
+export async function handlePhaseFailure(
+  phase: PhaseName,
+  err: unknown,
+  executor: MetaExecutor,
+  ps: PhaseState,
+  base: FinalizeBase,
+  additionalUpdates?: Partial<MetaJson>,
+): Promise<PhaseResult> {
+  if (executor.aborted) {
+    return {
+      executed: true,
+      phaseState: phaseFailed(ps, phase),
+      error: { step: phase, code: 'ABORT', message: 'Aborted by operator' },
+    };
+  }
+
+  const error = toMetaError(phase, err);
+  const failedPs = phaseFailed(ps, phase);
+
+  await persistPhaseState(base, failedPs, {
+    _error: error,
+    ...additionalUpdates,
+  });
+
+  return { executed: true, phaseState: failedPs, error };
+}
+
+/** Options for a phase runner. */
+export interface RunOptions {
+  /**
+   * The previous build's time, for the context of a meta built before 0.21
+   * with no builder record (Decision 276). Until the sequence runner, the
+   * orchestrator supplies the meta's `_generatedAt` as read before the phase.
+   */
+  previousBuildAt?: string;
+}

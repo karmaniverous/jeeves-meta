@@ -5,13 +5,14 @@
  * @module orchestrator/contextPackage.test
  */
 
-import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { MetaNode } from '../discovery/types.js';
+import { hashText } from '../inputs/hash.js';
 import type { WatcherClient } from '../interfaces/index.js';
 import type { MetaJson } from '../schema/index.js';
 import { buildContextPackage } from './contextPackage.js';
@@ -179,184 +180,104 @@ describe('buildContextPackage — crossRefMetas', () => {
   });
 });
 
-describe('buildContextPackage — delta-aware child metas', () => {
+describe('buildContextPackage — delta-aware context (Decisions 271, 276)', () => {
+  const T1 = '2026-04-01T00:00:00.000Z';
+  const T2 = '2026-05-01T00:00:00.000Z';
   let ownerDir: string;
-  let metaDir: string;
+  let child: MetaNode;
+  let node: MetaNode;
+  let oldFile: string;
+  let newFile: string;
 
   beforeEach(() => {
     ownerDir = join(testRoot, 'parent');
-    metaDir = join(ownerDir, '.meta');
-    mkdirSync(metaDir, { recursive: true });
+    mkdirSync(join(ownerDir, '.meta'), { recursive: true });
+    const childOwner = join(ownerDir, 'child');
+    child = makeNode(childOwner, join(childOwner, '.meta'));
+    writeMetaJson(childOwner, { _content: 'child', _generatedAt: T2 });
+    node = makeNode(ownerDir, join(ownerDir, '.meta'));
+    node.children.push(child);
+    oldFile = join(ownerDir, 'old.md');
+    newFile = join(ownerDir, 'new.md');
+    writeFileSync(oldFile, 'o');
+    writeFileSync(newFile, 'n');
+    utimesSync(oldFile, new Date(T1), new Date(T1));
+    utimesSync(newFile, new Date(T2), new Date(T2));
   });
 
   afterEach(() => {
     rmSync(testRoot, { recursive: true, force: true });
   });
 
-  function makeChildNode(name: string): MetaNode {
-    const childOwner = join(ownerDir, name);
-    const childMeta = join(childOwner, '.meta');
-    return {
-      ownerPath: childOwner,
-      metaPath: childMeta,
-      treeDepth: 1,
-      parent: null,
-      children: [],
-    };
-  }
-
-  it('includes full _content for children synthesized after parent', async () => {
-    const child = makeChildNode('new-child');
-    mkdirSync(child.metaPath, { recursive: true });
-    writeFileSync(
-      join(child.metaPath, 'meta.json'),
-      JSON.stringify({
-        _id: 'c1',
-        _content: 'new child content',
-        _generatedAt: '2026-05-01T00:00:00.000Z',
-      }),
+  const build = (meta: MetaJson, previousBuildAt?: string) =>
+    buildContextPackage(
+      node,
+      meta,
+      createMockWatcher([oldFile, newFile]),
+      undefined,
+      { previousBuildAt },
     );
 
-    const node = makeNode(ownerDir, metaDir);
-    node.children.push(child);
-
-    const meta: MetaJson = {
-      _id: 'p1',
-      _generatedAt: '2026-04-01T00:00:00.000Z',
-    };
-    const watcher = createMockWatcher();
-    const ctx = await buildContextPackage(node, meta, watcher);
-
-    expect(ctx.childMetas[child.ownerPath]).toBe('new child content');
+  it('treats every child and file as new for a meta never built', async () => {
+    const ctx = await build({ _builder: 'brief', _generatedAt: T2 });
+    expect(ctx.childMetas[child.ownerPath]).toBe('child');
+    expect(ctx.deltaFiles).toEqual([oldFile, newFile]);
   });
 
-  it('excludes _content for children synthesized before parent', async () => {
-    const child = makeChildNode('old-child');
-    mkdirSync(child.metaPath, { recursive: true });
-    writeFileSync(
-      join(child.metaPath, 'meta.json'),
-      JSON.stringify({
-        _id: 'c2',
-        _content: 'old child content that should be omitted',
-        _generatedAt: '2026-03-01T00:00:00.000Z',
-      }),
-    );
-
-    const node = makeNode(ownerDir, metaDir);
-    node.children.push(child);
-
+  it('counts delta files from the builder record and compares child hashes', async () => {
     const meta: MetaJson = {
-      _id: 'p2',
-      _generatedAt: '2026-04-01T00:00:00.000Z',
+      _content: 'parent',
+      _generatedAt: T2,
+      _inputs: {
+        builder: {
+          startedAt: '2026-04-15T00:00:00.000Z',
+          childContent: { [child.ownerPath]: hashText('child') },
+          crossRefContent: {},
+        },
+      },
     };
-    const watcher = createMockWatcher();
-    const ctx = await buildContextPackage(node, meta, watcher);
-
+    const ctx = await build(meta);
+    expect(ctx.deltaFiles).toEqual([newFile]);
     expect(ctx.childMetas[child.ownerPath]).toBeNull();
   });
 
-  it('includes all children on first run (no parent _generatedAt)', async () => {
-    const child = makeChildNode('any-child');
-    mkdirSync(child.metaPath, { recursive: true });
-    writeFileSync(
-      join(child.metaPath, 'meta.json'),
-      JSON.stringify({
-        _id: 'c3',
-        _content: 'child content',
-        _generatedAt: '2026-01-01T00:00:00.000Z',
-      }),
-    );
-
-    const node = makeNode(ownerDir, metaDir);
-    node.children.push(child);
-
-    const meta: MetaJson = { _id: 'p3' };
-    const watcher = createMockWatcher();
-    const ctx = await buildContextPackage(node, meta, watcher);
-
-    expect(ctx.childMetas[child.ownerPath]).toBe('child content');
+  it('compares a pre-0.21 meta with the previous build time it is given', async () => {
+    const meta: MetaJson = { _content: 'parent', _generatedAt: T2 };
+    expect((await build(meta, T1)).childMetas[child.ownerPath]).toBe('child');
+    expect((await build(meta, T2)).childMetas[child.ownerPath]).toBeNull();
   });
 
-  it('includes child with no _generatedAt (never synthesized)', async () => {
-    const child = makeChildNode('unsynthesized');
-    mkdirSync(child.metaPath, { recursive: true });
-    writeFileSync(
-      join(child.metaPath, 'meta.json'),
-      JSON.stringify({ _id: 'c4', _content: 'brand new' }),
-    );
-
-    const node = makeNode(ownerDir, metaDir);
-    node.children.push(child);
-
+  it('names the cross-refs new to this build and keeps their content', async () => {
+    const refDir = join(testRoot, 'ref');
+    writeMetaJson(refDir, { _content: 'ref v2' });
     const meta: MetaJson = {
-      _id: 'p4',
-      _generatedAt: '2026-04-01T00:00:00.000Z',
+      _content: 'parent',
+      _crossRefs: [refDir],
+      _inputs: {
+        builder: {
+          startedAt: T1,
+          childContent: {},
+          crossRefContent: { [refDir]: hashText('ref v1') },
+        },
+      },
     };
-    const watcher = createMockWatcher();
-    const ctx = await buildContextPackage(node, meta, watcher);
-
-    expect(ctx.childMetas[child.ownerPath]).toBe('brand new');
+    const ctx = await build(meta);
+    expect(ctx.crossRefMetas[refDir]).toBe('ref v2');
+    expect(ctx.newCrossRefs).toEqual([refDir]);
   });
 
-  it('correctly splits a mix of delta and non-delta children', async () => {
-    const oldChild = makeChildNode('old');
-    const newChild = makeChildNode('new');
-    mkdirSync(oldChild.metaPath, { recursive: true });
-    mkdirSync(newChild.metaPath, { recursive: true });
-    writeFileSync(
-      join(oldChild.metaPath, 'meta.json'),
-      JSON.stringify({
-        _id: 'c5',
-        _content: 'old stuff',
-        _generatedAt: '2026-02-01T00:00:00.000Z',
-      }),
-    );
-    writeFileSync(
-      join(newChild.metaPath, 'meta.json'),
-      JSON.stringify({
-        _id: 'c6',
-        _content: 'new stuff',
-        _generatedAt: '2026-05-01T00:00:00.000Z',
-      }),
-    );
-
-    const node = makeNode(ownerDir, metaDir);
-    node.children.push(oldChild, newChild);
-
-    const meta: MetaJson = {
-      _id: 'p5',
-      _generatedAt: '2026-04-01T00:00:00.000Z',
+  it('uses the related metas the caller already read', async () => {
+    const related = {
+      children: [{ path: child.ownerPath, content: 'given', changedAt: T2 }],
+      crossRefs: [],
     };
-    const watcher = createMockWatcher();
-    const ctx = await buildContextPackage(node, meta, watcher);
-
-    expect(ctx.childMetas[oldChild.ownerPath]).toBeNull();
-    expect(ctx.childMetas[newChild.ownerPath]).toBe('new stuff');
-  });
-
-  it('sets undefined for delta child with no _content (not yet synthesized)', async () => {
-    const child = makeChildNode('empty-delta');
-    mkdirSync(child.metaPath, { recursive: true });
-    writeFileSync(
-      join(child.metaPath, 'meta.json'),
-      JSON.stringify({
-        _id: 'c7',
-        _generatedAt: '2026-05-01T00:00:00.000Z',
-      }),
+    const ctx = await buildContextPackage(
+      node,
+      {},
+      createMockWatcher([]),
+      undefined,
+      { related },
     );
-
-    const node = makeNode(ownerDir, metaDir);
-    node.children.push(child);
-
-    const meta: MetaJson = {
-      _id: 'p6',
-      _generatedAt: '2026-04-01T00:00:00.000Z',
-    };
-    const watcher = createMockWatcher();
-    const ctx = await buildContextPackage(node, meta, watcher);
-
-    // Delta child without _content → undefined (not null)
-    expect(ctx.childMetas).toHaveProperty(child.ownerPath);
-    expect(ctx.childMetas[child.ownerPath]).toBeUndefined();
+    expect(ctx.childMetas[child.ownerPath]).toBe('given');
   });
 });

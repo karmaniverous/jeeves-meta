@@ -23,6 +23,8 @@ export interface RelatedMeta {
    * else its `_generatedAt` (Decision 284(a)). Undefined when unknown.
    */
   changedAt: string | undefined;
+  /** Its `_generatedAt`. Undefined when unknown. */
+  generatedAt?: string;
 }
 
 /** A meta's children and cross-refs. */
@@ -61,8 +63,14 @@ async function readRelatedMeta(
   metaPath: string,
 ): Promise<RelatedMeta> {
   const meta = await readMeta(metaPath);
-  if (!meta)
-    return { path: ownerPath, content: undefined, changedAt: undefined };
+  if (!meta) {
+    return {
+      path: ownerPath,
+      content: undefined,
+      changedAt: undefined,
+      generatedAt: undefined,
+    };
+  }
   let archivedAt: string | undefined;
   try {
     archivedAt = (await readLatestArchive(metaPath))?._archivedAt;
@@ -73,6 +81,7 @@ async function readRelatedMeta(
     path: ownerPath,
     content: meta._content,
     changedAt: archivedAt ?? meta._generatedAt,
+    generatedAt: meta._generatedAt,
   };
 }
 

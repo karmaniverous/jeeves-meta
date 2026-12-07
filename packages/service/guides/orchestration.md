@@ -12,7 +12,7 @@ The `orchestratePhase()` function runs **one phase per tick** using the phase-st
 4. **Auto-retry** — failed phases are promoted from `failed` → `pending`
 5. **Select candidate** — `selectPhaseCandidate()` picks the highest-priority owed phase across the corpus (critic > builder > architect, weighted staleness tiebreak)
 6. **Execute phase** — run exactly one of `runArchitect`, `runBuilder`, or `runCritic`
-7. **Persist** — lock-staged write of updated `_phaseState` and phase output
+7. **Persist** — lock-staged write of updated `_phaseState`, the phase output, and the phase's `_inputs` record (every spawned architect attempt and every build; see [Concepts](concepts.md#change-detection-records-_inputs))
 8. **Archive** (on full-cycle only) — when all three phases are `fresh`, create snapshot and prune
 
 ### Phase-State Machine
