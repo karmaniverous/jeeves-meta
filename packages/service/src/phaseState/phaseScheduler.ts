@@ -22,8 +22,7 @@ import { isRejected, resolvePhaseState } from './resolvePhaseState.js';
 
 /** Order two nodes by meta path: the stable tiebreak (#264). */
 function byPath(a: MetaNode, b: MetaNode): number {
-  if (a.metaPath === b.metaPath) return 0;
-  return a.metaPath < b.metaPath ? -1 : 1;
+  return Number(a.metaPath > b.metaPath) - Number(a.metaPath < b.metaPath);
 }
 
 /** Input for phase candidate selection (from listMetas entries). */

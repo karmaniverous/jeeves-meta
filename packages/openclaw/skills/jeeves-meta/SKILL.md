@@ -46,7 +46,7 @@ Forecast for the next synthesis candidate: it runs change detection and the owed
 
 **Parameters:**
 
-- `path` (optional): Specific `.meta/` or owner directory path. If omitted, previews the stalest candidate.
+- `path` (optional): Specific `.meta/` or owner directory path. If omitted, previews the meta the scheduler would pick next.
 
 ### meta_trigger
 
@@ -54,7 +54,7 @@ Enqueue a synthesis for a specific meta or the next-stalest candidate. The synth
 
 **Parameters:**
 
-- `path` (optional): Specific `.meta/` or owner directory path. If omitted, synthesizes the stalest candidate.
+- `path` (optional): Specific `.meta/` or owner directory path. If omitted, synthesizes the meta the scheduler would pick next.
 
 ### meta_seed
 
@@ -442,7 +442,7 @@ The service exposes these endpoints (default port 1938):
 | GET | `/metas` | List metas with filtering and field projection |
 | GET | `/metas/:path` | Single meta detail with optional archive |
 | PATCH | `/metas/:path` | Update user-settable reserved properties |
-| GET | `/preview` | Dry-run next synthesis candidate |
+| GET | `/preview` | Forecast for the next synthesis candidate (saves nothing) |
 | POST | `/synthesize` | Enqueue synthesis (stalest or specific path) |
 | POST | `/synthesize/abort` | Abort the currently running synthesis |
 | POST | `/seed` | Create `.meta/` directory + meta.json |

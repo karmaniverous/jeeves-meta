@@ -95,8 +95,10 @@ export function createSynthesizeHandlers(
           // its phase is resolved when it runs.
         }
 
+        // Read, and owing nothing: fully fresh (a meta with no brief always
+        // owes the architect, and a rejected one was lifted).
         const { meta, owedPhase } = found;
-        if (owedPhase === null && meta && (meta._phaseState || meta._content)) {
+        if (owedPhase === null && meta) {
           return {
             status: 200,
             body: {
