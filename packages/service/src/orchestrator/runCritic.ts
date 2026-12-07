@@ -80,7 +80,7 @@ export async function runCritic(
     const updates: Partial<MetaJson> = {
       _feedback: feedback,
       _critic: getDefaultCriticPrompt(),
-      ...tokenUpdates('critic', criticTokens),
+      ...tokenUpdates('critic', criticTokens, currentMeta),
       _error: undefined,
     };
 

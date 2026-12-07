@@ -97,7 +97,7 @@ export async function runBuilder(
       ps = declinedPhaseState(ps);
       builderUpdates = {
         ...declineUpdates(currentMeta),
-        ...tokenUpdates('builder', result.tokens),
+        ...tokenUpdates('builder', result.tokens, currentMeta),
         ...inputs,
       };
     } else {
@@ -122,7 +122,7 @@ export async function runBuilder(
       builderUpdates = {
         _content: builderOutput.content,
         _state: builderOutput.state,
-        ...tokenUpdates('builder', result.tokens),
+        ...tokenUpdates('builder', result.tokens, currentMeta),
         _generatedAt: new Date().toISOString(),
         _error: undefined,
         ...builderOutput.fields,
@@ -140,6 +140,7 @@ export async function runBuilder(
       phase: 'builder',
       tokens: result.tokens,
       durationMs: Date.now() - builderStart,
+      ...(decline ? { declined: true, reason: decline.reason } : {}),
     });
 
     // A decline completes the cycle; nothing is archived (Decision 239).

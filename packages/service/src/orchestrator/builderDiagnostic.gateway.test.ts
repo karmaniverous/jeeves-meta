@@ -49,8 +49,7 @@ async function failParse(output: string, history: FakeMessage[]) {
   });
   await h.run(
     { output, session: () => ({ status: 'done' }), history: () => history },
-    undefined,
-    logger,
+    { logger },
   );
   const call = logger.warn.mock.calls.find(
     (c) => c[1] === 'Builder output failed to parse',

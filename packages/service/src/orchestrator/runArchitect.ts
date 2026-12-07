@@ -117,7 +117,7 @@ export async function runArchitect(
       _builder: builderBrief,
       _architect: getDefaultArchitectPrompt(),
       _synthesisCount: 0,
-      ...tokenUpdates('architect', architectTokens),
+      ...tokenUpdates('architect', architectTokens, currentMeta),
       _generatedAt: new Date().toISOString(),
       _error: undefined,
       // A non-empty brief ends the run of empty ones (Decision 236).

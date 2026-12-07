@@ -20,6 +20,10 @@ export type ProgressEvent = {
   tokens?: number;
   durationMs?: number;
   error?: string;
+  /** A `phase_complete` whose build was declined (Decision 241). */
+  declined?: boolean;
+  /** Why the build was declined; empty unless declined. */
+  reason?: string;
 };
 
 /** Compiled Handlebars templates for the three progress event types. */
@@ -105,6 +109,8 @@ interface TemplateData {
   seconds?: string;
   tokens?: string;
   error?: string;
+  declined?: boolean;
+  reason?: string;
 }
 
 /**
@@ -139,7 +145,14 @@ export async function renderProgressEvent(
           : '0';
       const tokens =
         event.tokens !== undefined ? formatNumber(event.tokens) : 'unknown';
-      return templates.phaseEnd({ ...base, seconds, tokens });
+      const declined = event.declined === true;
+      return templates.phaseEnd({
+        ...base,
+        seconds,
+        tokens,
+        declined,
+        reason: declined ? (event.reason ?? '') : '',
+      });
     }
 
     case 'error': {

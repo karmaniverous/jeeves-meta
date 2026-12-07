@@ -9,6 +9,7 @@ import { randomUUID } from 'node:crypto';
 import { copyFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 
+import { computeEma } from '../ema.js';
 import { toMetaError } from '../errors.js';
 import { hashText } from '../inputs/index.js';
 import type { MetaExecutor } from '../interfaces/index.js';
@@ -51,19 +52,27 @@ export interface PhaseResult {
 }
 
 /**
- * The token count a successful phase records: `_<phase>Tokens`, or nothing
- * when the gateway reported none, so the last known count stands
- * (Decision 292(c)).
+ * The token count a successful phase records: `_<phase>Tokens` and its
+ * moving average `_<phase>TokensAvg` (#172), or nothing when the gateway
+ * reported none, so the last known values stand (Decisions 251(d),
+ * 292(c)).
  *
  * @param phase - The phase that ran.
  * @param tokens - Its tokens, if known.
+ * @param current - The meta as read before the phase.
  * @returns The updates to merge.
  */
 export function tokenUpdates(
   phase: PhaseName,
   tokens: number | undefined,
+  current: MetaJson,
 ): Partial<MetaJson> {
-  return tokens === undefined ? {} : { [`_${phase}Tokens`]: tokens };
+  if (tokens === undefined) return {};
+  const avg = `_${phase}TokensAvg` as const;
+  return {
+    [`_${phase}Tokens`]: tokens,
+    [avg]: computeEma(tokens, current[avg]),
+  };
 }
 
 /** Shared base options for all finalize calls. */

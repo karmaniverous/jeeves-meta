@@ -24,6 +24,7 @@ import type { MinimalLogger } from '../logger/index.js';
 import { normalizePath } from '../normalizePath.js';
 import { orchestratePhase } from '../orchestrator/orchestratePhase.js';
 import type { PhaseConfig } from '../orchestrator/phaseCommon.js';
+import type { ProgressEvent } from '../progress/index.js';
 import type { MetaJson } from '../schema/index.js';
 import {
   type FakeGateway,
@@ -50,6 +51,16 @@ export const spawnedPhases = (gateway: FakeGateway) =>
     .filter((c) => c.tool === 'sessions_spawn')
     .map((c) => /jeeves-meta · (\w+)/.exec(c.args.task as string)?.[1]);
 
+/** What one run takes besides the gateway script. */
+export interface HarnessRunOptions {
+  /** The phase config. Default {@link PHASE_CONFIG}. */
+  config?: PhaseConfig;
+  /** A logger for the orchestration. */
+  logger?: MinimalLogger;
+  /** A progress callback. */
+  onProgress?: (event: ProgressEvent) => void;
+}
+
 /** One meta with a scope file, run against a fake gateway. */
 export interface PhaseHarness {
   /** The meta's owner directory. */
@@ -61,8 +72,7 @@ export interface PhaseHarness {
   /** Orchestrate the meta once against a gateway running `script`. */
   run: (
     script: FakeGatewayScript,
-    config?: PhaseConfig,
-    logger?: MinimalLogger,
+    options?: HarnessRunOptions,
   ) => Promise<{
     gateway: FakeGateway;
     result: Awaited<ReturnType<typeof orchestratePhase>>;
@@ -99,15 +109,15 @@ export function makePhaseHarness(): PhaseHarness {
     write: (meta) => {
       writeFileSync(metaJson, JSON.stringify(meta));
     },
-    run: async (script, config = PHASE_CONFIG, logger) => {
+    run: async (script, options = {}) => {
       const gateway = installFakeGateway(script);
       const result = await orchestratePhase(
-        config,
+        options.config ?? PHASE_CONFIG,
         executor,
         watcher,
         `${owner}/.meta`,
-        undefined,
-        logger,
+        options.onProgress,
+        options.logger,
       );
       return { gateway, result };
     },

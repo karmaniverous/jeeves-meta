@@ -28,7 +28,7 @@ let h: PhaseHarness;
 const run = (output: string, config: PhaseConfig = PHASE_CONFIG) =>
   h.run(
     { output, session: () => ({ status: 'done', totalTokens: 42 }) },
-    config,
+    { config },
   );
 
 beforeEach(() => {

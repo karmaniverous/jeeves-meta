@@ -42,6 +42,32 @@ The default `schedule` changes from `*/30 * * * *` to `0 * * * *` (hourly). An i
 
 The new service config key `emptyBriefRetries` (default 3, hot-reloadable) sets how many consecutive empty architect briefs a meta may return before it is rejected.
 
+## Empty architect briefs are retried, then rejected
+
+An empty or whitespace-only architect output is no longer stored as `_builder`, and the builder never runs on one ([#232](https://github.com/karmaniverous/jeeves-meta/issues/232), [#254](https://github.com/karmaniverous/jeeves-meta/issues/254)). The architect fails with `_error.code` `EMPTY_BRIEF`, and `_emptyBrief` records the consecutive count, the output's length and the tokens used (the message states the same). The architect is retried on later ticks. When the count reaches `emptyBriefRetries` the meta is **rejected**: `_error.code` becomes `EMPTY_BRIEF_REJECTED`, it owes nothing, and it is not retried until change detection finds an own-file edit, an architect input change (structure, effective steer, `_crossRefs`) or a child or cross-ref `_content` change, or an operator triggers it. A non-empty brief removes `_emptyBrief`.
+
+List rejected metas with `GET /metas?errorCode=EMPTY_BRIEF_REJECTED` (`meta_list` with `filter: { errorCode: "EMPTY_BRIEF_REJECTED" }`), and those still retrying with `EMPTY_BRIEF`. A rejected meta counts as failed in `/status`. The output length and tokens tell a thin source (a short output) from a meta whose good input still produced nothing.
+
+## A session that leaves no output fails `NO_OUTPUT`
+
+A phase session that ends with no output file and no assistant text now fails with `_error.code` `NO_OUTPUT`, where 0.20 handed the phase an empty output. It is retried normally and does not count as an empty brief.
+
+## The executor waits for a yielded session
+
+A session whose last assistant message calls `sessions_yield` is waiting for a sub-agent and writes its output after it resumes. The executor now keeps polling for the output file until its safety valve (the gateway's run timeout plus 60 s, else 1 hour) instead of reading the session early ([#213](https://github.com/karmaniverous/jeeves-meta/issues/213)). A session that reports no token count (a yielded one may not) leaves the phase's `_<phase>Tokens` and its average unchanged.
+
+When builder output fails to parse, the service logs at `warn` the first 500 characters of the raw output and whether the session called `sessions_spawn` or `sessions_yield`.
+
+## The builder may decline
+
+When the brief is unchanged since its last build and its inputs bring no significant change, the builder may answer `{ "_unchanged": true, "reason": "…" }` instead of rewriting `_content`. A decline keeps `_content` and the builder's other fields, sets the builder and the critic `fresh`, counts the cycle (`_synthesisCount`) and takes no archive snapshot; nothing that refers to the meta rebuilds, which is how metas that refer to each other settle. An output of exactly `ANNOUNCE_SKIP` is read the same way. 0.20 treated `ANNOUNCE_SKIP` as a skip that left the critic `pending`.
+
+A decline is allowed only when `_content` exists and the brief is the one the last build ran with; a meta built before 0.21 cannot decline until its next build. Any other decline fails the builder with `INVALID_DECLINE`. The default `phaseEnd` progress report says when a build was declined, with the reason; custom templates can use the new `declined` and `reason` fields.
+
+## Token averages
+
+`_architectTokensAvg`, `_builderTokensAvg` and `_criticTokensAvg` are now maintained: each successful phase with a known token count updates its average ([#172](https://github.com/karmaniverous/jeeves-meta/issues/172)). `/preview`'s cost estimate already preferred them.
+
 ## A meta without a brief owes the architect
 
 A meta whose `_builder` is missing or holds only whitespace (an empty brief stored by an earlier version, [#232](https://github.com/karmaniverous/jeeves-meta/issues/232)) now owes the architect, whatever its phase state. 0.20 retried its builder, which had no brief to build from. `GET /status` (`nextPhase`), `GET /queue`, `GET /metas` and `GET /metas/:path` (`owedPhase`) report the architect for such a meta.

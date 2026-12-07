@@ -99,9 +99,9 @@ Each progress report is rendered with a Handlebars template from `templates`. A 
 | `phaseEnd` | `:white_check_mark: Completed meta synthesis {{phase}} phase ({{tokens}} tokens / {{seconds}}s){{#if declined}}: build declined ({{reason}}){{/if}}{{#if metaLink}} at <{{metaLink}}>{{/if}}` |
 | `phaseError` | `:x: Meta synthesis {{phase}} phase failed{{#if dirLink}} at <{{dirLink}}>{{/if}}\n   Error: {{error}}` |
 
-Every template receives `phase` (upper case), `dirPath`, `metaPath`, `dirLink` and `metaLink` (all empty when jeeves-server refuses `serverKey`; see [Progress Links](#progress-links)). `phaseEnd` also receives `tokens` (`unknown` when the gateway reported none) and `seconds`; `phaseError` receives `seconds` and `error`.
+Every template receives `phase` (upper case), `dirPath`, `metaPath`, `dirLink` and `metaLink` (all empty when jeeves-server refuses `serverKey`; see [Progress Links](#progress-links)). `phaseEnd` also receives `tokens` (`unknown` when the gateway reported none), `seconds`, `declined` (true when the builder declined the build) and `reason` (why it declined; empty unless `declined`); `phaseError` receives `seconds` and `error`.
 
-In 0.21.0 the default `phaseEnd` template gained the `declined` clause. A custom `phaseEnd` template keeps working unchanged.
+In 0.21.0 `phaseEnd` gained `declined` and `reason`, and the default template prints them. A custom `phaseEnd` template that ignores them keeps working unchanged.
 
 ## Prompt System
 

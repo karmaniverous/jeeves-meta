@@ -81,6 +81,8 @@ Each meta records token usage from LLM subprocess calls:
 - `_builderTokensAvg` (number) — exponential moving average of builder token usage (decay 0.3)
 - `_criticTokensAvg` (number) — exponential moving average of critic token usage (decay 0.3)
 
+Both are written after each successful phase whose session reported a token count, a declined build included ([#172](https://github.com/karmaniverous/jeeves-meta/issues/172)). A failed phase, or one whose session reported no count (as a session that yielded may not), leaves both unchanged. `/preview`'s cost estimate prefers the averages when present.
+
 ## Ancestor Builder Hash (`_ancestorBuilderHash`)
 
 SHA-256 hash of the parent meta's `_builder` text at the time of last synthesis. Observability only — no invalidation cascade is triggered by changes.
