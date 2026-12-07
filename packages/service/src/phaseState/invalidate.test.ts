@@ -131,11 +131,27 @@ describe('computeInvalidation', () => {
     expect(result.phaseState.architect).toBe('pending');
   });
 
-  it('applies the rule: a failed builder is retried', async () => {
+  it('keeps a failed phase failed: actors save it, the rule retries on read', async () => {
+    const failed: PhaseState = {
+      architect: 'fresh',
+      builder: 'failed',
+      critic: 'stale',
+    };
+    const result = await run(built({ _phaseState: failed }));
+    expect(result.phaseState).toEqual(failed);
+    expect(result.architectInvalidators).toEqual([]);
+  });
+
+  it('applies Tier 1 over a failed builder without retrying it', async () => {
     const meta = built({
+      _builder: ' ',
       _phaseState: { architect: 'fresh', builder: 'failed', critic: 'stale' },
     });
-    expect((await run(meta)).phaseState.builder).toBe('pending');
+    expect((await run(meta)).phaseState).toEqual({
+      architect: 'pending',
+      builder: 'failed',
+      critic: 'stale',
+    });
   });
 
   it('reports a cross-ref content change', async () => {

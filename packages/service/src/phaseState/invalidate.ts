@@ -20,6 +20,7 @@ import {
   type ChangeDetection,
   detectChanges,
 } from './detectChanges.js';
+import { invalidateArchitect } from './phaseTransitions.js';
 import {
   type PhaseRuleReason,
   resolvePhaseState,
@@ -34,6 +35,21 @@ function isPromptStale(
   resolved: string,
 ): boolean {
   return snapshot !== undefined && snapshot !== resolved;
+}
+
+/**
+ * The detected phase state with the rule's Tier 1 invalidation applied, but
+ * not its auto-retry: what an actor saves, so a failed phase stays failed in
+ * `meta.json` and the rule retries it on every read (Decisions 253, 258).
+ */
+function withTier1(
+  detected: PhaseState,
+  reasons: PhaseRuleReason[],
+): PhaseState {
+  const owesArchitect =
+    reasons.length > 0 &&
+    (detected.architect === 'fresh' || detected.architect === 'stale');
+  return owesArchitect ? invalidateArchitect(detected) : detected;
 }
 
 /** Architect-level invalidation reasons. */
@@ -51,7 +67,10 @@ export interface InputStatus {
 
 /** Result of computing invalidation for a single meta. */
 export interface InvalidationResult {
-  /** The owed-phase rule applied to the detected phase state. */
+  /**
+   * The detected phase state with Tier 1 applied: what an actor saves.
+   * A failed phase stays failed; `getOwedPhase` still names it.
+   */
   phaseState: PhaseState;
   architectInvalidators: ArchitectInvalidator[];
   inputStatus: InputStatus;
@@ -86,7 +105,7 @@ export async function computeInvalidation(
   const rule = resolvePhaseState(applyDetection(meta, detection), config);
   const changes = detection.architectChanges;
   return {
-    phaseState: rule.phaseState,
+    phaseState: withTier1(detection.phaseState, rule.reasons),
     architectInvalidators: [...changes, ...rule.reasons],
     inputStatus: {
       structureHash: detection.structureHash,
