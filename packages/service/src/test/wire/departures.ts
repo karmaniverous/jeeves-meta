@@ -71,6 +71,13 @@ const body = (
 const retriedBuilder =
   "alpha-error (a failed builder with no _builder) owed 'builder', band 2";
 
+/**
+ * 0.19.0's automatic layer: `alpha-error` first (band 2), then the
+ * architect-owing metas by staleness, ties in list order. 0.21.0 ranks
+ * it last (failed, owing the architect) and the tied metas by path.
+ */
+const automaticOrder = `${retriedBuilder}, listed first; ties in list order`;
+
 /** 0.19.0's `GET /metas` items had no `errorCode`. */
 const noErrorCode = 'items without errorCode';
 const errorCodes = ['metas.*.errorCode'];
@@ -180,11 +187,11 @@ export const WIRE_DEPARTURES: Readonly<Partial<Record<string, WireDeparture>>> =
       'owed-phase': ['health.nextPhase'],
     }),
     // ...and the automatic layer is ranked failed-last, ties by path.
-    'queue empty': body(retriedBuilder, {
+    'queue empty': body(automaticOrder, {
       'owed-phase': ['automatic'],
       ranking: ['automatic'],
     }),
-    'queue pending and current': body(retriedBuilder, {
+    'queue pending and current': body(automaticOrder, {
       'owed-phase': ['automatic'],
       ranking: ['automatic'],
     }),
