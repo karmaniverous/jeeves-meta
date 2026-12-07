@@ -139,7 +139,7 @@ export const metaJsonSchema = z
 
     /**
      * What each phase last ran with (hashes and start times), compared by
-     * change detection. Engine-managed; never in an API body.
+     * change detection. Engine-managed: PATCH rejects it.
      */
     _inputs: metaInputsSchema.optional(),
 

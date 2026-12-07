@@ -54,8 +54,9 @@ export async function runArchitect(
     related,
     previousBuildAt: options.previousBuildAt,
   });
-  // Every attempt whose session was spawned records what it ran with,
-  // whatever its outcome (Decisions 274, 278).
+  // Every attempt that reaches the spawn records what it ran with, success
+  // or failure, a spawn the gateway refuses included (Decisions 274, 278).
+  // An abort records nothing here: the abort path persists for it.
   const inputs: Partial<MetaJson> = {
     _inputs: withRecord(currentMeta, {
       architect: architectRecord(currentMeta, related, config, attemptedAt),

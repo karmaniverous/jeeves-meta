@@ -1,7 +1,8 @@
 /**
  * The effective steer (Decisions 221, 251(h)): a meta's own `_steer`, else
- * the service's `defaultSteer`. A blank steer counts as none, matching the
- * prompts, which omit an empty steering section.
+ * the service's `defaultSteer`. A blank (empty or whitespace) steer counts
+ * as none, so it is not an input change. (Until 0.21.0 task 33 moves the
+ * prompts to this helper, they omit only an empty steer.)
  *
  * @module inputs/steer
  */
