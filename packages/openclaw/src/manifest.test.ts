@@ -110,13 +110,25 @@ describe('skills/jeeves-meta/SKILL.md content', () => {
       '**phase-state machine** (`_phaseState`)',
       'Legacy metas without `_phaseState`',
       '`_phaseState` is the field stored in `meta.json`.',
-      '`meta._phaseState`',
+    ];
+    // `meta._phaseState` (the raw value in a `meta_detail` response) only
+    // where Key Concepts and `meta_detail` describe that response.
+    const rawValueSections = [
+      section('Key Concepts', '##'),
+      section('meta_detail'),
     ];
     const rest = storedField.reduce(
       (text, phrase) => text.replaceAll(phrase, ''),
-      content,
+      rawValueSections.reduce(
+        (text, part) =>
+          text.replace(part, part.replaceAll('`meta._phaseState`', '')),
+        content,
+      ),
     );
-    expect(rest).not.toContain('_phaseState');
+    const misnamed = rest
+      .split('\n')
+      .filter((line) => line.includes('_phaseState'));
+    expect(misnamed).toEqual([]);
     expect(section('Key Concepts', '##')).toContain(
       'report the effective state as a top-level `phaseState`',
     );
