@@ -26,6 +26,7 @@ import {
   type PhaseResult,
   type ProgressCallback,
   type RunOptions,
+  tokenUpdates,
 } from './phaseCommon.js';
 import { builderRecord, withRecord } from './phaseInputs.js';
 
@@ -91,7 +92,7 @@ export async function runBuilder(
       const skipRecord = builderRecord(currentMeta, related, startedAt);
       skipRecord.brief = currentMeta._inputs?.builder?.brief;
       const skipUpdates: Partial<MetaJson> = {
-        _builderTokens: result.tokens,
+        ...tokenUpdates('builder', result.tokens),
         _generatedAt: new Date().toISOString(),
         _error: undefined,
         _inputs: withRecord(currentMeta, { builder: skipRecord }),
@@ -129,7 +130,7 @@ export async function runBuilder(
     const builderUpdates: Partial<MetaJson> = {
       _content: builderOutput.content,
       _state: builderOutput.state,
-      _builderTokens: builderTokens,
+      ...tokenUpdates('builder', builderTokens),
       _generatedAt: new Date().toISOString(),
       _error: undefined,
       ...builderOutput.fields,

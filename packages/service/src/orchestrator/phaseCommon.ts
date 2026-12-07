@@ -47,6 +47,22 @@ export interface PhaseResult {
   cycleComplete?: boolean;
 }
 
+/**
+ * The token count a successful phase records: `_<phase>Tokens`, or nothing
+ * when the gateway reported none, so the last known count stands
+ * (Decision 292(c)).
+ *
+ * @param phase - The phase that ran.
+ * @param tokens - Its tokens, if known.
+ * @returns The updates to merge.
+ */
+export function tokenUpdates(
+  phase: PhaseName,
+  tokens: number | undefined,
+): Partial<MetaJson> {
+  return tokens === undefined ? {} : { [`_${phase}Tokens`]: tokens };
+}
+
 /** Shared base options for all finalize calls. */
 export interface FinalizeBase {
   metaPath: string;

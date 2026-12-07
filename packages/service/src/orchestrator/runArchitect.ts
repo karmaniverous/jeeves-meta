@@ -29,6 +29,7 @@ import {
   type PhaseResult,
   type ProgressCallback,
   type RunOptions,
+  tokenUpdates,
 } from './phaseCommon.js';
 import { architectRecord, withRecord } from './phaseInputs.js';
 
@@ -116,7 +117,7 @@ export async function runArchitect(
       _builder: builderBrief,
       _architect: getDefaultArchitectPrompt(),
       _synthesisCount: 0,
-      _architectTokens: architectTokens,
+      ...tokenUpdates('architect', architectTokens),
       _generatedAt: new Date().toISOString(),
       _error: undefined,
       // A non-empty brief ends the run of empty ones (Decision 236).

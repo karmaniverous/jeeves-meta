@@ -27,6 +27,7 @@ import {
   type PhaseResult,
   type ProgressCallback,
   type RunOptions,
+  tokenUpdates,
 } from './phaseCommon.js';
 
 export async function runCritic(
@@ -79,7 +80,7 @@ export async function runCritic(
     const updates: Partial<MetaJson> = {
       _feedback: feedback,
       _critic: getDefaultCriticPrompt(),
-      _criticTokens: criticTokens,
+      ...tokenUpdates('critic', criticTokens),
       _error: undefined,
     };
 
