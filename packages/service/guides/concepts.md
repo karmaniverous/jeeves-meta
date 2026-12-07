@@ -21,8 +21,14 @@ Meta entities form a hierarchy based on filesystem nesting. A `.meta/` directory
 A three-phase LLM pipeline managed by a per-meta phase-state machine:
 
 1. **Architect** — analyzes scope structure, crafts a task brief (conditional: runs on structure change, steer change, or periodic refresh)
-2. **Builder** — executes the brief, produces `_content` + structured fields
+2. **Builder** — executes the brief, produces `_content` + structured fields; or, when the brief is unchanged since its last build, may decline (see below)
 3. **Critic** — evaluates the synthesis, provides `_feedback` for the next cycle
+
+## Builder Decline
+
+When its inputs bring no significant change, the builder may decline to rewrite `_content` by answering `{ "_unchanged": true, "reason": "…" }`; an answer of exactly `ANNOUNCE_SKIP` is read as a decline with that reason. A decline keeps `_content` and the builder's other fields, records the build in `_inputs.builder`, sets the builder and the critic `fresh`, bumps `_generatedAt` and increments `_synthesisCount`, and archives nothing. Since `_content` is unchanged, nothing that refers to the meta rebuilds, which is how a cross-ref cycle settles.
+
+A decline is allowed only when `_content` exists and the brief is the one the last build ran with (its hash equals `_inputs.builder.brief`), so a new brief is always built at least once; a meta built before 0.21 cannot decline until its next build. The builder prompt offers the option exactly then, and not on the run after an invalid decline. A decline that is not allowed fails the builder with `INVALID_DECLINE`.
 
 ## Phase-State Machine (`_phaseState`)
 
@@ -32,7 +38,7 @@ The scheduler selects **one phase per tick** across the entire corpus, prioritiz
 
 - **Surgical retries** — only the failed phase reruns; upstream/downstream untouched
 - **Auto-retry** — failed phases are promoted `failed` → `pending` on each tick
-- **Full-cycle completion** — archive snapshot + `_synthesisCount` increment only when all three phases are `fresh`
+- **Full-cycle completion** — archive snapshot + `_synthesisCount` increment only when all three phases are `fresh`; a declined build counts the cycle but takes no snapshot
 - **Backward compatibility** — `derivePhaseState()` reconstructs the state from legacy fields on first load
 
 ## Cross-Meta References (`_crossRefs`)

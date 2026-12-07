@@ -133,7 +133,7 @@ Queue management: list pending items, clear the queue, or abort current synthesi
 - **Three steps:** Architect crafts the task brief, Builder produces content, Critic evaluates quality. The feedback loop self-improves over cycles.
 - **Archives:** Each cycle creates a timestamped snapshot in `.meta/archive/`. `meta_detail` reads them from disk; the watcher should not index them.
 - **Progressive synthesis (`_state`):** The builder can set an opaque `_state` value in its output JSON. This state is persisted in `meta.json` and passed back as context on the next cycle, enabling multi-cycle progressive work (e.g. phased analysis, incremental refinement). On builder timeout, the engine attempts to recover partial output — if `_state` advanced, it saves the new state without overwriting existing content.
-- **Phase-state machine (`_phaseState`):** Each meta tracks its three phases independently: `{ architect: <state>, builder: <state>, critic: <state> }`. States are `fresh`, `stale`, `pending`, `running`, or `failed`. The scheduler picks the single highest-priority owed phase across all metas each tick (critic > builder > architect, with staleness tiebreaking). Failed phases are automatically retried on the next tick (promoted from `failed` → `pending`). Only the failed phase reruns — upstream/downstream phases are untouched (surgical retries). A full cycle completes only when all three phases are `fresh`, at which point the archive snapshot is taken and `_synthesisCount` increments. Legacy metas without `_phaseState` have their state derived automatically from existing fields on first load. `_phaseState` is the field stored in `meta.json`. The API and the tools (`meta_list`, `meta_detail`, `meta_preview`) report the effective state as a top-level `phaseState`, derived from the stored value (or, for a legacy meta, from its other fields): read that one. `meta_detail` also returns the raw stored value as `meta._phaseState`, which a legacy meta lacks.
+- **Phase-state machine (`_phaseState`):** Each meta tracks its three phases independently: `{ architect: <state>, builder: <state>, critic: <state> }`. States are `fresh`, `stale`, `pending`, `running`, or `failed`. The scheduler picks the single highest-priority owed phase across all metas each tick (critic > builder > architect, with staleness tiebreaking). Failed phases are automatically retried on the next tick (promoted from `failed` → `pending`). Only the failed phase reruns — upstream/downstream phases are untouched (surgical retries). A full cycle completes only when all three phases are `fresh`, at which point the archive snapshot is taken and `_synthesisCount` increments. The builder may instead decline when its brief is unchanged since its last build and nothing significant changed: `_content` is kept, builder and critic become `fresh`, `_synthesisCount` increments and no snapshot is taken. Legacy metas without `_phaseState` have their state derived automatically from existing fields on first load. `_phaseState` is the field stored in `meta.json`. The API and the tools (`meta_list`, `meta_detail`, `meta_preview`) report the effective state as a top-level `phaseState`, derived from the stored value (or, for a legacy meta, from its other fields): read that one. `meta_detail` also returns the raw stored value as `meta._phaseState`, which a legacy meta lacks.
 
 ## Configuration
 
@@ -556,10 +556,12 @@ The plugin no longer injects these stats into the system prompt; call `meta_stat
 
 1. Check error details: `meta_detail <path>` — `meta._error.step` tells you which phase failed; `phaseState` shows the exact state of each phase
 2. Failed phases are **automatically retried** on the next scheduler tick (promoted from `failed` → `pending`). Only the failed phase reruns — other phases are untouched (surgical retry).
-3. Architect failure with existing `_builder`: engine reuses cached brief (self-healing)
-4. Architect failure without `_builder` (first run): retry with `meta_trigger`
-5. Builder failure: meta stays stale, retried next tick automatically
-6. Critic failure: content saved without feedback, not critical
+3. Architect failure: the architect is retried before the builder runs again
+4. `EMPTY_BRIEF`: the architect returned an empty brief; `meta._emptyBrief` counts consecutive ones with the output length and tokens. At `emptyBriefRetries` (default 3) the code becomes `EMPTY_BRIEF_REJECTED` and the meta is not retried until its inputs change or `meta_trigger` lifts it
+5. `NO_OUTPUT`: the session left no output file and no text; retried normally
+6. `INVALID_DECLINE`: the builder declined although its brief changed or the meta has no content; the next build is not offered the decline
+7. Builder failure: meta stays stale, retried next tick automatically
+8. Critic failure: content saved without feedback, not critical
 
 ### Discovery returns wrong/stale results
 

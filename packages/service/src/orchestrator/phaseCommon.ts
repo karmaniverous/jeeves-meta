@@ -22,6 +22,7 @@ import type {
   PhaseName,
   PhaseState,
 } from '../schema/index.js';
+import type { BuilderDecline } from './parseOutput.js';
 
 /**
  * Config a phase reads: core config plus the service's `defaultSteer` and
@@ -45,6 +46,8 @@ export interface PhaseResult {
   error?: MetaError;
   /** Whether the full cycle is now complete (all phases fresh). */
   cycleComplete?: boolean;
+  /** The builder declined, and why (Decision 235). */
+  declined?: BuilderDecline;
 }
 
 /**

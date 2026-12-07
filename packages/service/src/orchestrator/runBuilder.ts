@@ -14,9 +14,15 @@ import type { MetaExecutor, WatcherClient } from '../interfaces/index.js';
 import type { MinimalLogger } from '../logger/index.js';
 import { builderSuccess, phaseRunning } from '../phaseState/index.js';
 import type { MetaJson, PhaseState } from '../schema/index.js';
+import {
+  declineAllowed,
+  declinedPhaseState,
+  declineUpdates,
+  InvalidDeclineError,
+} from './builderDecline.js';
 import { buildBuilderTask } from './buildTask.js';
 import { buildContextPackage } from './contextPackage.js';
-import { parseBuilderOutput } from './parseOutput.js';
+import { parseBuilderDecline, parseBuilderOutput } from './parseOutput.js';
 import {
   type FinalizeBase,
   handlePhaseFailure,
@@ -79,63 +85,42 @@ export async function runBuilder(
     });
 
     const rawOutput = result.output;
-    // Exact match only — ANNOUNCE_SKIP as the entire output means "no update."
-    // A trailing sentinel on valid output (e.g. JSON + ANNOUNCE_SKIP) is handled
-    // by stripSentinel() inside parseBuilderOutput and is NOT a skip.
-    const isSkip = rawOutput.trim() === 'ANNOUNCE_SKIP';
-
-    if (isSkip) {
-      // ANNOUNCE_SKIP: preserve existing _content, bump _generatedAt only
+    const decline = parseBuilderDecline(rawOutput);
+    let builderUpdates: Partial<MetaJson>;
+    if (decline) {
+      // Allowed only for an unchanged brief over existing _content (255).
+      if (!declineAllowed(currentMeta))
+        throw new InvalidDeclineError(decline.reason);
+      // _content and the builder's other outputs stay; the critic has
+      // nothing new to review (Decisions 235, 239).
+      ps = declinedPhaseState(ps);
+      builderUpdates = {
+        ...declineUpdates(currentMeta),
+        ...tokenUpdates('builder', result.tokens),
+        ...inputs,
+      };
+    } else {
+      const builderOutput = parseBuilderOutput(rawOutput);
+      if (!builderOutput) {
+        throw new Error(
+          'Builder output is not valid JSON — expected { _content|content: string, ... }. ' +
+            'Raw output (' +
+            rawOutput.length.toString() +
+            ' chars) did not match any JSON extraction strategy.',
+        );
+      }
+      // Builder success: builder → fresh, critic → pending
       ps = builderSuccess(ps);
-      // A skip records its inputs but not a new brief: it built nothing
-      // from it, so the previous build's brief hash stands.
-      const skipRecord = builderRecord(currentMeta, related, startedAt);
-      skipRecord.brief = currentMeta._inputs?.builder?.brief;
-      const skipUpdates: Partial<MetaJson> = {
+      builderUpdates = {
+        _content: builderOutput.content,
+        _state: builderOutput.state,
         ...tokenUpdates('builder', result.tokens),
         _generatedAt: new Date().toISOString(),
         _error: undefined,
-        _inputs: withRecord(currentMeta, { builder: skipRecord }),
+        ...builderOutput.fields,
+        ...inputs,
       };
-      const ancestorHash = hashAncestorBuilder(ctx.ancestorBuilder);
-      if (ancestorHash) skipUpdates._ancestorBuilderHash = ancestorHash;
-
-      const updatedMeta = await persistPhaseState(base, ps, skipUpdates);
-
-      await onProgress?.({
-        type: 'phase_complete',
-        path: node.ownerPath,
-        phase: 'builder',
-        tokens: result.tokens,
-        durationMs: Date.now() - builderStart,
-      });
-
-      return { executed: true, phaseState: ps, updatedMeta };
     }
-
-    const builderOutput = parseBuilderOutput(rawOutput);
-    if (!builderOutput) {
-      throw new Error(
-        'Builder output is not valid JSON — expected { _content|content: string, ... }. ' +
-          'Raw output (' +
-          rawOutput.length.toString() +
-          ' chars) did not match any JSON extraction strategy.',
-      );
-    }
-    const builderTokens = result.tokens;
-
-    // Builder success: builder → fresh, critic → pending
-    ps = builderSuccess(ps);
-
-    const builderUpdates: Partial<MetaJson> = {
-      _content: builderOutput.content,
-      _state: builderOutput.state,
-      ...tokenUpdates('builder', builderTokens),
-      _generatedAt: new Date().toISOString(),
-      _error: undefined,
-      ...builderOutput.fields,
-      ...inputs,
-    };
     const ancestorHash = hashAncestorBuilder(ctx.ancestorBuilder);
     if (ancestorHash) builderUpdates._ancestorBuilderHash = ancestorHash;
 
@@ -145,11 +130,20 @@ export async function runBuilder(
       type: 'phase_complete',
       path: node.ownerPath,
       phase: 'builder',
-      tokens: builderTokens,
+      tokens: result.tokens,
       durationMs: Date.now() - builderStart,
     });
 
-    return { executed: true, phaseState: ps, updatedMeta };
+    // A decline completes the cycle; nothing is archived (Decision 239).
+    return decline
+      ? {
+          executed: true,
+          phaseState: ps,
+          updatedMeta,
+          declined: decline,
+          cycleComplete: true,
+        }
+      : { executed: true, phaseState: ps, updatedMeta };
   } catch (err) {
     // §4.6 partial _state recovery on timeout
     let partialState: Partial<MetaJson> | undefined;

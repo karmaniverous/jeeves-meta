@@ -46,6 +46,7 @@ Each meta carries `_phaseState: { architect, builder, critic }` where each value
 - **Auto-retry**: failed phases are promoted to `pending` on the next scheduler tick
 - **Architect failure**: the architect is retried before the builder, so a builder never runs on a brief the architect failed to replace
 - **Empty brief** (`EMPTY_BRIEF`): an empty or whitespace architect output is never stored as `_builder`. The architect fails, and `_emptyBrief` counts consecutive empty briefs with the last output's length and tokens. When the count reaches `emptyBriefRetries` the meta is rejected (`EMPTY_BRIEF_REJECTED`): it owes nothing until change detection sees an own-file edit, an architect input change or a child or cross-ref `_content` change, or until a manual trigger. A non-empty brief removes `_emptyBrief`
+- **Invalid decline** (`INVALID_DECLINE`): the builder declined when a decline was not allowed (a changed brief, or no `_content`; see [Builder Decline](./concepts.md#builder-decline)); `_content` is untouched and the next run's prompt does not offer the decline
 - **No output** (`NO_OUTPUT`): a session that ends with no output file and no assistant text fails its phase; it is retried normally and does not count as an empty brief
 - **Builder timeout (`SpawnTimeoutError`)**: attempts to salvage advanced `_state` from partial output; if `_state` progressed, it is persisted alongside the `failed` phase state
 - **Errors never block the queue**: logged, reported, queue advances

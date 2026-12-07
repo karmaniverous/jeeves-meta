@@ -6,6 +6,7 @@
 
 import type { MetaContext } from '../interfaces/index.js';
 import type { MetaConfig, MetaJson } from '../schema/index.js';
+import { offerDecline } from './builderDecline.js';
 import {
   appendAncestorContext,
   appendSharedSections,
@@ -87,6 +88,20 @@ export function buildBuilderTask(
     'IMPORTANT: Do not call sessions_spawn or sessions_yield. Read all files directly using the tools',
     'available in your session. Do not attempt to parallelize work by spawning sub-agents.',
   );
+
+  // Offered exactly when a decline is allowed, and not after an invalid
+  // one (Decisions 235, 255, 273(a)).
+  if (offerDecline(meta)) {
+    sections.push(
+      '',
+      '## DECLINING',
+      '',
+      'The brief is unchanged since the last build. If your inputs bring no significant change to the',
+      'previous synthesis, you may decline instead of rewriting it: respond with ONLY',
+      '{ "_unchanged": true, "reason": "<one sentence on why nothing significant changed>" }',
+      'The previous synthesis and its fields are then kept as they are.',
+    );
+  }
 
   return compileTemplate(
     sections.join('\n'),
