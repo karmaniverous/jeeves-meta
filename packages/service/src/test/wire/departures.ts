@@ -14,9 +14,16 @@
  * - `decode`: a `:path` decoded once (Decision 202).
  * - `readiness`: a route matched as ungated during start-up (Decision 199).
  * - `watcher`: `GET /metas` with the watcher down (Decision 216).
+ * - `owed-phase`: a 2xx body whose owed phases follow the owed-phase rule
+ *   (0.21.0 spec, Decisions 284(b) and 289).
  */
 export type DepartureItem =
-  'error-body' | 'validation' | 'decode' | 'readiness' | 'watcher';
+  | 'error-body'
+  | 'validation'
+  | 'decode'
+  | 'readiness'
+  | 'watcher'
+  | 'owed-phase';
 
 /** One approved departure. */
 export interface WireDeparture {
@@ -28,7 +35,22 @@ export interface WireDeparture {
   status: number;
   /** The `code` of the new error body (error statuses only). */
   code?: string;
+  /**
+   * A 2xx body that changed (`owed-phase`): the dotted paths whose values
+   * differ from 0.19.0. Every other part of the body is unchanged.
+   */
+  changed?: readonly string[];
 }
+
+/** An owed-phase departure: same 200, only `changed` differs. */
+const owedPhase = (
+  before: string,
+  changed: readonly string[],
+): WireDeparture => ({ before, item: 'owed-phase', status: 200, changed });
+
+/** 0.19.0 retried `alpha-error`'s builder, which has no brief (#232). */
+const retriedBuilder =
+  "alpha-error (a failed builder with no _builder) owed 'builder', band 2";
 
 /** A departure to Fastify's request-validation 400. */
 const validation = (before: string): WireDeparture => ({
@@ -123,6 +145,10 @@ export const WIRE_DEPARTURES: Readonly<Partial<Record<string, WireDeparture>>> =
       item: 'readiness',
       status: 200,
     },
+    // The owed-phase rule: no brief owes the architect (Decisions 284(b), 289).
+    status: owedPhase(`nextPhase: ${retriedBuilder}`, ['health.nextPhase']),
+    'queue empty': owedPhase(retriedBuilder, ['automatic']),
+    'queue pending and current': owedPhase(retriedBuilder, ['automatic']),
     'listMetas watcher unreachable': {
       before: '500 INTERNAL_ERROR with the raw cause',
       item: 'watcher',

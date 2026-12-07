@@ -3,8 +3,9 @@
  * Wire freeze (spec 4.4.2, Decisions 184 and 211): every scenario in
  * `test/wire/scenarios` is replayed through the real server and must match,
  * byte for byte, what 0.19.0 sent (`test/wire/wire-0.19.0.json`), unless
- * the scenario is an approved departure (`test/wire/departures`), whose
- * reply must be Fastify's standard error body with its listed code.
+ * the scenario is an approved departure (`test/wire/departures`): an error
+ * reply in Fastify's standard body with its listed code, a reply that now
+ * succeeds, or a 2xx body that differs only at its listed paths.
  */
 
 import { readFileSync } from 'node:fs';
@@ -95,7 +96,7 @@ describe('approved departures', () => {
     },
   );
 
-  it.each(departing.filter(([, , d]) => d.status < 400))(
+  it.each(departing.filter(([, , d]) => d.status < 400 && !d.changed))(
     '%s now succeeds with its catalog response',
     async (name, scenario, departure: WireDeparture) => {
       const now = await runScenario(wire, scenario);
@@ -106,4 +107,46 @@ describe('approved departures', () => {
       expect(JSON.stringify(parsed)).toBe(now.body);
     },
   );
+
+  it.each(departing.filter(([, , d]) => d.changed !== undefined))(
+    '%s changes only its listed paths',
+    async (name, scenario, departure: WireDeparture) => {
+      const now = await runScenario(wire, scenario);
+      const was = baseline[name];
+      expect(now.status).toBe(departure.status);
+      expect(was.status).toBe(departure.status);
+      expect(now.contentType).toBe(was.contentType);
+      const entry = entryFor(scenario.method, scenario.url);
+      const parsed: unknown = entry?.response.parse(JSON.parse(now.body));
+      expect(JSON.stringify(parsed)).toBe(now.body);
+      const nowBody = JSON.parse(now.body) as Record<string, unknown>;
+      const wasBody = JSON.parse(was.body) as Record<string, unknown>;
+      for (const path of departure.changed ?? []) {
+        expect(valueAt(nowBody, path)).not.toEqual(valueAt(wasBody, path));
+        removeAt(nowBody, path);
+        removeAt(wasBody, path);
+      }
+      expect(nowBody).toEqual(wasBody);
+    },
+  );
 });
+
+/** The value at a dotted path. */
+function valueAt(body: Record<string, unknown>, path: string): unknown {
+  return path
+    .split('.')
+    .reduce<unknown>(
+      (node, key) => (node as Record<string, unknown> | undefined)?.[key],
+      body,
+    );
+}
+
+/** Delete the value at a dotted path. */
+function removeAt(body: Record<string, unknown>, path: string): void {
+  const keys = path.split('.');
+  const last = keys.pop()!;
+  const parent = (
+    keys.length === 0 ? body : valueAt(body, keys.join('.'))
+  ) as Record<string, unknown>;
+  Reflect.deleteProperty(parent, last);
+}

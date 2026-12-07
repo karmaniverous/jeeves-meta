@@ -19,7 +19,6 @@ import { releaseLock, resolveMetaDir } from '../lock.js';
 import {
   buildPhaseCandidates,
   derivePhaseState,
-  getOwedPhase,
   phaseFailed,
   rankPhaseCandidates,
   resolvePhaseState,
@@ -49,10 +48,10 @@ export function createQueueHandlers(
           const metaDir = resolveMetaDir(entry.path);
           const meta = await readMetaJson(metaDir);
           // Same rule as selection and execution (#249).
-          const ps = resolvePhaseState(meta, deps.config.architectEvery);
+          const { owedPhase } = resolvePhaseState(meta, deps.config);
           return {
             path: entry.path,
-            owedPhase: getOwedPhase(ps),
+            owedPhase,
             enqueuedAt: entry.enqueuedAt,
           };
         } catch {

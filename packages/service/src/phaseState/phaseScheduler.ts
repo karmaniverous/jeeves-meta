@@ -44,7 +44,7 @@ export function buildPhaseCandidates(
     return {
       node: entry.node,
       meta: entry.meta,
-      phaseState: resolvePhaseState(entry.meta, architectEvery),
+      phaseState: resolvePhaseState(entry.meta, { architectEvery }).phaseState,
       actualStaleness: entry.stalenessSeconds,
       locked: entry.locked,
       disabled: entry.disabled,

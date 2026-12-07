@@ -38,12 +38,10 @@ Each tick:
 1. **Auto-seed** — if `autoSeed` rules are configured, walk for matching directories via the watcher and seed any that lack a `.meta/` directory
 2. Discover all metas via watcher `/walk` endpoint
 3. **Derive phase state** — reconstruct `_phaseState` for legacy metas without it
-4. **Auto-retry** — promote `failed` → `pending` for all failed phases
-5. **Tier 1 cheap invalidation** (no I/O) — for metas with persisted `_phaseState`, when all phases are `fresh` and the meta has no `_builder` or `_synthesisCount >= architectEvery`, bump architect to `pending`. This is computed, not persisted: when the queued meta runs, its owed phase is resolved from `meta.json` by the same rule, so the phase the scheduler selected is the phase that runs
-6. **Select phase candidate** — pick the highest-priority owed phase (critic > builder > architect, staleness tiebreak)
-7. **Tier 2 deep invalidation** (with I/O) — for all-fresh metas (up to `tier2ScanLimit`, default 50), walk scope for structure hash changes and check steer/crossRefs changes against archive to detect invalidation
-8. Enqueue the selected phase (if no candidates, increase backoff and return)
-9. Check watcher uptime for restart detection → re-register virtual rules if needed
+4. **Auto-retry** — promote `failed` → `pending` for all failed phases, except a _rejected_ meta's architect (`_error.code` `EMPTY_BRIEF_REJECTED`): a rejected meta owes no phase
+5. **Tier 1 cheap invalidation** (no I/O) — a meta with no `_builder`, or one that holds only whitespace, owes the architect whatever its phase state (reason `firstRun`); a meta with persisted `_phaseState` whose phases are all `fresh` and whose `_synthesisCount >= architectEvery` owes the architect (reason `architectEvery`). This is computed, not persisted: when the queued meta runs, its owed phase is resolved from `meta.json` by the same rule, so the phase the scheduler selected is the phase that runs
+
+Steps 3–5 are one rule (`resolvePhaseState`), which the queue processor and the `/queue` and `/status` routes also use. 6. **Select phase candidate** — pick the highest-priority owed phase (critic > builder > architect, staleness tiebreak) 7. **Tier 2 deep invalidation** (with I/O) — for all-fresh metas (up to `tier2ScanLimit`, default 50), walk scope for structure hash changes and check steer/crossRefs changes against archive to detect invalidation 8. Enqueue the selected phase (if no candidates, increase backoff and return) 9. Check watcher uptime for restart detection → re-register virtual rules if needed
 
 ## Disabled Metas
 

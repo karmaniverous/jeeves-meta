@@ -19,7 +19,6 @@ import type { MinimalLogger } from '../logger/index.js';
 import { normalizePath } from '../normalizePath.js';
 import {
   buildPhaseCandidates,
-  getOwedPhase,
   resolvePhaseState,
   selectPhaseCandidate,
 } from '../phaseState/index.js';
@@ -132,9 +131,7 @@ export async function orchestratePhase(
   try {
     // Re-read meta under lock for freshness
     const currentMeta = await readMetaJson(winner.node.metaPath);
-    const phaseState = resolvePhaseState(currentMeta, config.architectEvery);
-
-    const owedPhase = getOwedPhase(phaseState);
+    const { phaseState, owedPhase } = resolvePhaseState(currentMeta, config);
     if (!owedPhase || phaseState[owedPhase] !== 'pending') {
       // Nothing to do (race: became fresh between selection and lock)
       return { executed: false };
@@ -220,9 +217,7 @@ async function orchestrateTargeted(
 
   try {
     const currentMeta = await readMetaJson(normalizedTarget);
-    const phaseState = resolvePhaseState(currentMeta, config.architectEvery);
-
-    const owedPhase = getOwedPhase(phaseState);
+    const { phaseState, owedPhase } = resolvePhaseState(currentMeta, config);
     if (!owedPhase) {
       // Enqueuers only queue metas that owe a phase, resolved the same way,
       // so a fully-fresh meta here means selection and execution disagree
