@@ -25,7 +25,7 @@ export const DEFAULT_TEMPLATE_STRINGS = {
   phaseStart:
     ':gear: Started meta synthesis {{phase}} phase{{#if dirLink}} of <{{dirLink}}>{{/if}}',
   phaseEnd:
-    ':white_check_mark: Completed meta synthesis {{phase}} phase ({{tokens}} tokens / {{seconds}}s){{#if declined}}: build declined ({{reason}}){{/if}}{{#if metaLink}} at <{{metaLink}}>{{/if}}',
+    ':white_check_mark: Completed meta synthesis {{phase}} phase ({{tokens}} tokens / {{seconds}}s){{#if declined}}: build declined{{#if reason}} ({{reason}}){{/if}}{{/if}}{{#if metaLink}} at <{{metaLink}}>{{/if}}',
   phaseError:
     ':x: Meta synthesis {{phase}} phase failed{{#if dirLink}} at <{{dirLink}}>{{/if}}\n   Error: {{error}}',
 } as const;

@@ -183,7 +183,7 @@ describe('serviceConfigSchema 0.21.0 defaults (Decisions 226, 234, 241)', () => 
 
   it('prints a declined build in the default phaseEnd template', () => {
     expect(DEFAULT_TEMPLATE_STRINGS.phaseEnd).toContain(
-      '{{#if declined}}: build declined ({{reason}}){{/if}}',
+      '{{#if declined}}: build declined{{#if reason}} ({{reason}}){{/if}}{{/if}}',
     );
   });
 });

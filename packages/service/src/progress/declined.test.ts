@@ -49,6 +49,14 @@ describe('the default phaseEnd template', () => {
     );
   });
 
+  it('prints a decline without a reason without parentheses', async () => {
+    await expect(
+      renderProgressEvent(complete({ declined: true }), templates, SERVER),
+    ).resolves.toBe(
+      ':white_check_mark: Completed meta synthesis BUILDER phase (1,200 tokens / 3s): build declined',
+    );
+  });
+
   it('prints nothing of a decline otherwise', async () => {
     await expect(
       renderProgressEvent(complete(), templates, SERVER),
