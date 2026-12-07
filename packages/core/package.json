@@ -1,6 +1,6 @@
 {
   "dependencies": {
-    "@karmaniverous/jeeves": "0.11.1",
+    "@karmaniverous/jeeves": "^0.13.0",
     "zod": "^4.6"
   },
   "devDependencies": {

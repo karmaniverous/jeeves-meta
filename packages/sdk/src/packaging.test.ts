@@ -1,6 +1,6 @@
 /**
  * @module packaging.test
- * What the SDK ships and pulls in (Decisions 186, 210): runtime dependencies are exactly jeeves (pinned) and meta-core, sources import only jeeves' catalog sub-path, never Fastify or zod-openapi, and the release config matches the other packages.
+ * What the SDK ships and pulls in (Decisions 186, 210): runtime dependencies are exactly jeeves (a caret range on its minor, as core declares it) and meta-core, sources import only jeeves' catalog sub-path, never Fastify or zod-openapi, and the release config matches the other packages.
  */
 
 import { readdirSync, readFileSync } from 'node:fs';
@@ -33,12 +33,14 @@ const imports = sources.flatMap((f) =>
 );
 
 describe('packaging', () => {
-  it('depends on jeeves (exactly as core does) and meta-core only', () => {
+  it('depends on jeeves (by caret range, as core does) and meta-core only', () => {
     expect(Object.keys(pkg.dependencies).sort()).toEqual([
       '@karmaniverous/jeeves',
       '@karmaniverous/jeeves-meta-core',
     ]);
-    expect(pkg.dependencies['@karmaniverous/jeeves']).toBe('0.11.1');
+    expect(pkg.dependencies['@karmaniverous/jeeves']).toMatch(
+      /^\^0\.\d+\.\d+$/,
+    );
     expect(pkg.dependencies['@karmaniverous/jeeves']).toBe(
       core.dependencies['@karmaniverous/jeeves'],
     );
