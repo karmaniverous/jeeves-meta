@@ -47,7 +47,9 @@ const SNAPSHOTS = [
 
 /**
  * Add the bookkeeping fields to an owner's `meta.json` and write its
- * archive snapshots, as the archive writer stores them.
+ * archive snapshots. The snapshots carry `_inputs` too (the 0.21 writer
+ * leaves it out, Decision 273(f)), so the replay shows the API hides it
+ * from any snapshot that has one.
  *
  * @param dir - The fixture root.
  * @param owner - The owner directory, relative to `dir`.

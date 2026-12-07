@@ -72,9 +72,11 @@ export interface WatcherClient {
   /**
    * Run a filter-only point scan against the watcher index.
    *
-   * Unused by the service since 0.21.0. Kept, optional, for the wire
-   * harness's watcher double, which must still type-check at the 0.19.0 tag
-   * where archive reads scanned (`scripts/capture-wire.ts`).
+   * Unused by the service since 0.21.0, which reads archives from disk.
+   * Kept, optional, for test doubles that define it: the wire harness's
+   * watcher double, which answers 0.19.0's archive scans when
+   * `scripts/capture-wire.ts` runs it at that tag, and the route tests'
+   * `makeTestWatcher`, which asserts that no archive read scans.
    *
    * @param request - Scan filter, pagination, and projection options.
    * @returns Matching points and the next cursor.

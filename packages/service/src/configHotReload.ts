@@ -35,7 +35,10 @@ interface ConfigHotReloadRuntime {
 
 let runtime: ConfigHotReloadRuntime | null = null;
 
-/** Warns about deprecated keys once per registered runtime (Decision 222). */
+/**
+ * Warns about deprecated keys once per registered runtime (Decision 222);
+ * the service registers one runtime per process, so once per process.
+ */
 let warnDeprecated: ((config: ServiceConfig) => void) | null = null;
 
 /**
