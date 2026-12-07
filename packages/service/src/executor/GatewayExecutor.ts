@@ -19,9 +19,11 @@ import type {
   MetaExecutor,
   MetaSpawnOptions,
   MetaSpawnResult,
+  SessionToolCalls,
 } from '../interfaces/index.js';
-import { GatewayClient } from './gatewayClient.js';
+import { DIAGNOSTIC_HISTORY_LIMIT, GatewayClient } from './gatewayClient.js';
 import {
+  callsTool,
   historyTimedOut,
   isYielded,
   lastAssistantText,
@@ -94,6 +96,21 @@ export class GatewayExecutor implements MetaExecutor {
   /** Abort the currently running spawn, if any. */
   abort(): void {
     this.controller.abort();
+  }
+
+  /**
+   * Whether a session's history calls `sessions_spawn` or `sessions_yield`
+   * (Decision 285). Throws when the history cannot be read.
+   */
+  async sessionToolCalls(sessionKey: string): Promise<SessionToolCalls> {
+    const messages = await this.client.history(
+      sessionKey,
+      DIAGNOSTIC_HISTORY_LIMIT,
+    );
+    return {
+      sessionsSpawn: callsTool(messages, 'sessions_spawn'),
+      sessionsYield: callsTool(messages, 'sessions_yield'),
+    };
   }
 
   /** Throw if the operator aborted, removing the output file. */
@@ -187,7 +204,7 @@ export class GatewayExecutor implements MetaExecutor {
 
       if (info.timedOut || historyTimedOut(messages)) {
         const output = readStagingFile(outputPath);
-        if (output !== undefined) return { output, tokens };
+        if (output !== undefined) return { output, tokens, sessionKey };
         // No output or partial output: thrown for _state recovery.
         throw new SpawnTimeoutError(
           'Gateway-side timeout detected (session status: timeout)',
@@ -196,7 +213,7 @@ export class GatewayExecutor implements MetaExecutor {
       }
 
       const output = readStagingFile(outputPath);
-      if (output !== undefined) return { output, tokens };
+      if (output !== undefined) return { output, tokens, sessionKey };
 
       // A yielded session writes its file after it resumes: keep polling
       // for it until the safety valve (#213; Decisions 228, 292).
@@ -220,7 +237,7 @@ export class GatewayExecutor implements MetaExecutor {
    * 282(c)).
    */
   private async collectLate(
-    { outputPath }: Spawned,
+    { sessionKey, outputPath }: Spawned,
     messages: Parameters<typeof lastAssistantText>[0],
     tokens: number | undefined,
   ): Promise<MetaSpawnResult> {
@@ -229,10 +246,10 @@ export class GatewayExecutor implements MetaExecutor {
       // The operator may abort during the sleep.
       this.throwIfAborted(outputPath);
       const output = readStagingFile(outputPath);
-      if (output !== undefined) return { output, tokens };
+      if (output !== undefined) return { output, tokens, sessionKey };
     }
     const text = lastAssistantText(messages);
-    if (text !== undefined) return { output: text, tokens };
+    if (text !== undefined) return { output: text, tokens, sessionKey };
     throw new SpawnNoOutputError();
   }
 }

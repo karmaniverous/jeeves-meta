@@ -20,6 +20,14 @@ export interface MetaSpawnResult {
   output: string;
   /** Token count for this call, if available from the executor. */
   tokens?: number;
+  /** The session that produced it, when the executor has one. */
+  sessionKey?: string;
+}
+
+/** Which of the tools a builder must not call a session called (#213). */
+export interface SessionToolCalls {
+  sessionsSpawn: boolean;
+  sessionsYield: boolean;
 }
 
 /**
@@ -45,4 +53,12 @@ export interface MetaExecutor {
    * because the abort route has already written the correct state.
    */
   readonly aborted?: boolean;
+
+  /**
+   * Whether a session's history calls `sessions_spawn` or `sessions_yield`,
+   * for the builder parse-failure diagnostic (Decision 285).
+   *
+   * @param sessionKey - A session this executor spawned.
+   */
+  sessionToolCalls?(sessionKey: string): Promise<SessionToolCalls>;
 }

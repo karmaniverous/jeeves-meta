@@ -9,6 +9,7 @@ export type {
   MetaExecutor,
   MetaSpawnOptions,
   MetaSpawnResult,
+  SessionToolCalls,
 } from './MetaExecutor.js';
 export type {
   InferenceRuleSpec,

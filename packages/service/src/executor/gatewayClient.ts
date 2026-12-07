@@ -11,6 +11,9 @@ import type { HistoryMessage } from './sessionHistory.js';
 /** Messages read per `sessions_history` call: enough to reach the last assistant message (Decision 292(b)). */
 export const HISTORY_LIMIT = 10;
 
+/** Messages read for the parse-failure diagnostic: the whole of a builder session (Decision 285). */
+export const DIAGNOSTIC_HISTORY_LIMIT = 500;
+
 /** Response shape from /tools/invoke. */
 interface InvokeResponse {
   ok?: boolean;

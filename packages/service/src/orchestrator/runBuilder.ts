@@ -20,6 +20,7 @@ import {
   declineUpdates,
   InvalidDeclineError,
 } from './builderDecline.js';
+import { logBuilderParseFailure } from './builderDiagnostic.js';
 import { buildBuilderTask } from './buildTask.js';
 import { buildContextPackage } from './contextPackage.js';
 import { parseBuilderDecline, parseBuilderOutput } from './parseOutput.js';
@@ -102,6 +103,13 @@ export async function runBuilder(
     } else {
       const builderOutput = parseBuilderOutput(rawOutput);
       if (!builderOutput) {
+        await logBuilderParseFailure(
+          logger,
+          node.ownerPath,
+          rawOutput,
+          executor,
+          result.sessionKey,
+        );
         throw new Error(
           'Builder output is not valid JSON — expected { _content|content: string, ... }. ' +
             'Raw output (' +

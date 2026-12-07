@@ -1,7 +1,7 @@
 /**
  * Read an OpenClaw session's history: message text for the fallback, a
- * timeout stop reason, and a yielded session. Pure; the shapes follow
- * the 2026-12-07 gateway spike (Decision 288).
+ * timeout stop reason, a yielded session, and the tools it called. Pure;
+ * the shapes follow the 2026-12-07 gateway spike (Decision 288).
  *
  * @module executor/sessionHistory
  */
@@ -19,6 +19,7 @@ export interface HistoryMessage {
   role: string;
   content?: string | HistoryBlock[];
   stopReason?: string;
+  customType?: string;
 }
 
 /** The sentinel a synthesis session ends with after writing its file. */
@@ -26,6 +27,9 @@ const ANNOUNCE_SKIP = 'ANNOUNCE_SKIP';
 
 /** The deferred-tool wrapper's tool name: `arguments.id` names the tool. */
 const WRAPPER = 'tool_call';
+
+/** The custom message type that records a wrapped call's nested call. */
+const NESTED_TOOL = 'openclaw.nested-tool.v1';
 
 const blocksOf = (message: HistoryMessage): HistoryBlock[] =>
   Array.isArray(message.content) ? message.content : [];
@@ -107,4 +111,22 @@ export function isYielded(messages: HistoryMessage[]): boolean {
     );
   }
   return false;
+}
+
+/**
+ * Whether the history calls a tool anywhere: an assistant `toolCall` block
+ * (direct or wrapped) or a wrapped call's nested `custom` record
+ * (Decisions 288, 292(b)).
+ *
+ * @param messages - The session's history.
+ * @param tool - The tool name.
+ * @returns True when some message calls it.
+ */
+export function callsTool(messages: HistoryMessage[], tool: string): boolean {
+  return messages.some(
+    (m) =>
+      (m.role === 'assistant' ||
+        (m.role === 'custom' && m.customType === NESTED_TOOL)) &&
+      blocksOf(m).some((b) => calledTool(b) === tool),
+  );
 }

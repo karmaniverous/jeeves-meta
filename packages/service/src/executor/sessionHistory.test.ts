@@ -7,8 +7,14 @@
 
 import { describe, expect, it } from 'vitest';
 
-import { assistant, toolCall, wrappedToolCall } from '../test/fakeGateway.js';
 import {
+  assistant,
+  nestedCall,
+  toolCall,
+  wrappedToolCall,
+} from '../test/fakeGateway.js';
+import {
+  callsTool,
   type HistoryMessage,
   historyTimedOut,
   isYielded,
@@ -111,5 +117,31 @@ describe('isYielded', () => {
     ['no assistant message', [{ role: 'user', content: 'x' }], false],
   ])('%s → %s', (_name, messages, expected) => {
     expect(isYielded(messages as HistoryMessage[])).toBe(expected);
+  });
+});
+
+describe('callsTool (Decision 292(b))', () => {
+  it.each([
+    ['a direct call', [assistant(toolCall('sessions_spawn'))], true],
+    ['a wrapped call', [assistant(wrappedToolCall('sessions_spawn'))], true],
+    ['only the nested custom record', [nestedCall('sessions_spawn')], true],
+    [
+      'a call earlier in the history',
+      [assistant(toolCall('sessions_spawn')), assistant(toolCall('write'))],
+      true,
+    ],
+    ['another tool', [assistant(toolCall('write'))], false],
+    [
+      'a custom message of another type',
+      [{ ...nestedCall('sessions_spawn'), customType: 'other' }],
+      false,
+    ],
+    [
+      'a user message naming it',
+      [{ role: 'user', content: [toolCall('sessions_spawn')] }],
+      false,
+    ],
+  ])('%s → %s', (_name, messages, expected) => {
+    expect(callsTool(asMessages(...messages), 'sessions_spawn')).toBe(expected);
   });
 });

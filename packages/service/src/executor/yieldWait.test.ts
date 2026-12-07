@@ -20,6 +20,7 @@ vi.mock('@karmaniverous/jeeves', async (importOriginal) => ({
 
 import {
   assistant,
+  FAKE_SESSION_KEY,
   installFakeGateway,
   toolCall,
   wrappedToolCall,
@@ -59,6 +60,7 @@ describe('a listed session with no status', () => {
     await expect(executor.spawn('task')).resolves.toEqual({
       output: '{"_content":"late"}',
       tokens: 9,
+      sessionKey: FAKE_SESSION_KEY,
     });
     expect(gateway.polls()).toBe(4);
   });
@@ -93,6 +95,7 @@ describe('the yield-aware wait', () => {
     await expect(executor.spawn('task')).resolves.toEqual({
       output: 'brief',
       tokens: undefined,
+      sessionKey: FAKE_SESSION_KEY,
     });
     expect(gateway.polls()).toBe(5);
   });
@@ -134,6 +137,7 @@ describe('the yield-aware wait', () => {
     await expect(executor.spawn('task')).resolves.toEqual({
       output: 'brief',
       tokens: 77,
+      sessionKey: FAKE_SESSION_KEY,
     });
   });
 
@@ -161,6 +165,7 @@ describe('the yield-aware wait', () => {
     await expect(executor.spawn('task')).resolves.toEqual({
       output: 'the text',
       tokens: 5,
+      sessionKey: FAKE_SESSION_KEY,
     });
     expect(gateway.polls()).toBe(1);
   });
