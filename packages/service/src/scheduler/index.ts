@@ -175,7 +175,7 @@ export class Scheduler {
       return;
     }
 
-    this.queue.enqueue(candidate.path);
+    this.queue.enqueue(candidate.path, 'scheduled');
     this.logger.info(
       { path: candidate.path, phase: candidate.phase, band: candidate.band },
       'Enqueued phase candidate',

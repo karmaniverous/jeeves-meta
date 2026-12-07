@@ -14,10 +14,17 @@ import type { Logger } from 'pino';
 
 import type { PhaseName } from '../schema/meta.js';
 
+/**
+ * Where a queue entry came from: the scheduler's tick, or a manual trigger
+ * (`POST /synthesize`), which lifts a rejection (Decisions 244, 254).
+ */
+export type QueueOrigin = 'scheduled' | 'manual';
+
 /** An entry in the synthesis queue. */
 export interface QueueEntry {
   path: string;
   enqueuedAt: string;
+  origin: QueueOrigin;
 }
 
 /** The currently executing item with phase info. */
@@ -72,9 +79,14 @@ export class SynthesisQueue {
 
   /**
    * Add an entry to the queue.
-   * Deduped by path. Returns position and whether already queued.
+   * Deduped by path. Returns position and whether already queued. When a
+   * queued path is enqueued again, `manual` wins over `scheduled`
+   * (Decision 282(g)).
+   *
+   * @param path - The meta path.
+   * @param origin - Where the entry comes from (default `scheduled`).
    */
-  enqueue(path: string): EnqueueResult {
+  enqueue(path: string, origin: QueueOrigin = 'scheduled'): EnqueueResult {
     const norm = normQueuePath(path);
 
     // Check if currently executing
@@ -90,12 +102,14 @@ export class SynthesisQueue {
       (e) => normQueuePath(e.path) === norm,
     );
     if (existing !== -1) {
+      if (origin === 'manual') this.entries[existing].origin = 'manual';
       return { position: existing, alreadyQueued: true };
     }
 
     this.entries.push({
       path,
       enqueuedAt: new Date().toISOString(),
+      origin,
     });
 
     const position = this.entries.length - 1;

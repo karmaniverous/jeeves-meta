@@ -98,7 +98,7 @@ export function createSynthesizeHandlers(
           } as const;
         }
 
-        const result = queue.enqueue(targetPath);
+        const result = queue.enqueue(targetPath, 'manual');
         return {
           status: 202,
           body: {
@@ -134,7 +134,7 @@ export function createSynthesizeHandlers(
       }
 
       const stalest = winner.node.metaPath;
-      const enqueueResult = queue.enqueue(stalest);
+      const enqueueResult = queue.enqueue(stalest, 'manual');
 
       return {
         status: 202,
