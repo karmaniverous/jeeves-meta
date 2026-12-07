@@ -37,11 +37,20 @@ export type DepartureItem =
  * - `input-status`: `/preview`'s `inputStatus` fields (Decision 259).
  * - `ranking`: the order of owed metas: failed metas last (Decision
  *   283(a)), then a staleness tie broken by meta path (#264, Decision 294).
+ * - `archive`: `GET /metas/:path` archive entries are the snapshots read
+ *   from disk, not the `meta-archive` rule's payloads (#233, Decision 267).
+ * - `bookkeeping`: `_inputs` never appears in a body, and `_emptyBrief`
+ *   not in `PATCH`'s (Decisions 257, 273(f), 279(b), 297).
  *
  * A path may be listed under more than one item when several changed it.
  */
 export type BodyChange =
-  'owed-phase' | 'error-code' | 'input-status' | 'ranking';
+  | 'owed-phase'
+  | 'error-code'
+  | 'input-status'
+  | 'ranking'
+  | 'archive'
+  | 'bookkeeping';
 
 /** One approved departure. */
 export interface WireDeparture {
@@ -88,6 +97,18 @@ const newInputStatus = [
   'inputStatus.scopeEdited',
   'inputStatus.childContentChanged',
 ];
+
+/** 0.19.0 read archives through the watcher's `meta-archive` rule. */
+const ruleArchive =
+  'archive entries were the meta-archive rule payloads (meta_id, archived, archived_at)';
+/** 0.19.0 passed `_inputs` through, as any unknown `meta.json` key. */
+const inputsShown = '_inputs shown, as any unknown meta.json key';
+/** The archive change, with `_inputs` gone from the meta. */
+const archiveDetail = (before: string): WireDeparture =>
+  body(`${ruleArchive}; ${before}`, {
+    archive: ['archive'],
+    bookkeeping: ['meta._inputs'],
+  });
 
 /** A departure to Fastify's request-validation 400. */
 const validation = (before: string): WireDeparture => ({
@@ -214,6 +235,15 @@ export const WIRE_DEPARTURES: Readonly<Partial<Record<string, WireDeparture>>> =
     }),
     'preview corpus-wide': body(noNewInputs, {
       'input-status': newInputStatus,
+    }),
+    // #233: archives from disk; bookkeeping fields hidden (Decision 297).
+    'metaDetail archive': archiveDetail(inputsShown),
+    'metaDetail archive limit': archiveDetail(inputsShown),
+    'metaDetail archive fields': archiveDetail(
+      `${inputsShown} when fields= named it; entries {} (no such payload keys)`,
+    ),
+    'updateMeta bookkeeping': body(`${inputsShown}, and _emptyBrief`, {
+      bookkeeping: ['meta._emptyBrief', 'meta._inputs'],
     }),
     // #247: a path that is not a meta is not queued (Decision 225).
     'synthesize unknown meta': {

@@ -79,6 +79,21 @@
     "contentType": "application/json; charset=utf-8",
     "body": "{\"error\":\"INTERNAL_ERROR\",\"message\":\"[\\n  {\\n    \\\"code\\\": \\\"invalid_union\\\",\\n    \\\"errors\\\": [\\n      [\\n        {\\n          \\\"code\\\": \\\"invalid_value\\\",\\n          \\\"values\\\": [\\n            \\\"true\\\",\\n            \\\"false\\\"\\n          ],\\n          \\\"path\\\": [],\\n          \\\"message\\\": \\\"Invalid option: expected one of \\\\\\\"true\\\\\\\"|\\\\\\\"false\\\\\\\"\\\"\\n        }\\n      ],\\n      [\\n        {\\n          \\\"expected\\\": \\\"number\\\",\\n          \\\"code\\\": \\\"invalid_type\\\",\\n          \\\"received\\\": \\\"NaN\\\",\\n          \\\"path\\\": [],\\n          \\\"message\\\": \\\"Invalid input: expected number, received NaN\\\"\\n        }\\n      ]\\n    ],\\n    \\\"path\\\": [\\n      \\\"includeArchive\\\"\\n    ],\\n    \\\"message\\\": \\\"Invalid input\\\"\\n  }\\n]\"}"
   },
+  "metaDetail archive": {
+    "status": 200,
+    "contentType": "application/json; charset=utf-8",
+    "body": "{\"path\":\"{dir}/alpha-complete/.meta\",\"meta\":{\"_id\":\"99999999-9999-9999-9999-999999999999\",\"_generatedAt\":\"{timestamp}\",\"_structureHash\":\"e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855\",\"_synthesisCount\":1,\"_phaseState\":{\"architect\":\"fresh\",\"builder\":\"fresh\",\"critic\":\"fresh\"},\"_architectTokens\":10,\"_builderTokens\":20,\"_criticTokens\":5,\"_inputs\":{\"architect\":{\"steer\":\"steer-hash\",\"crossRefs\":\"crossrefs-hash\",\"attemptedAt\":\"{timestamp}\",\"childContent\":{},\"crossRefContent\":{}}},\"_emptyBrief\":{\"attempts\":1,\"outputChars\":0,\"tokens\":12}},\"scope\":{\"ownedFiles\":0,\"childMetas\":0,\"totalFiles\":9},\"staleness\":{\"seconds\":0,\"score\":0},\"phaseState\":{\"architect\":\"fresh\",\"builder\":\"fresh\",\"critic\":\"fresh\"},\"owedPhase\":null,\"archive\":[{\"meta_id\":\"99999999-9999-9999-9999-999999999999\",\"archived\":true,\"archived_at\":\"{timestamp}\"},{\"meta_id\":\"99999999-9999-9999-9999-999999999999\",\"archived\":true,\"archived_at\":\"{timestamp}\"}]}"
+  },
+  "metaDetail archive limit": {
+    "status": 200,
+    "contentType": "application/json; charset=utf-8",
+    "body": "{\"path\":\"{dir}/alpha-complete/.meta\",\"meta\":{\"_id\":\"99999999-9999-9999-9999-999999999999\",\"_generatedAt\":\"{timestamp}\",\"_structureHash\":\"e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855\",\"_synthesisCount\":1,\"_phaseState\":{\"architect\":\"fresh\",\"builder\":\"fresh\",\"critic\":\"fresh\"},\"_architectTokens\":10,\"_builderTokens\":20,\"_criticTokens\":5,\"_inputs\":{\"architect\":{\"steer\":\"steer-hash\",\"crossRefs\":\"crossrefs-hash\",\"attemptedAt\":\"{timestamp}\",\"childContent\":{},\"crossRefContent\":{}}},\"_emptyBrief\":{\"attempts\":1,\"outputChars\":0,\"tokens\":12}},\"scope\":{\"ownedFiles\":0,\"childMetas\":0,\"totalFiles\":9},\"staleness\":{\"seconds\":0,\"score\":0},\"phaseState\":{\"architect\":\"fresh\",\"builder\":\"fresh\",\"critic\":\"fresh\"},\"owedPhase\":null,\"archive\":[{\"meta_id\":\"99999999-9999-9999-9999-999999999999\",\"archived\":true,\"archived_at\":\"{timestamp}\"}]}"
+  },
+  "metaDetail archive fields": {
+    "status": 200,
+    "contentType": "application/json; charset=utf-8",
+    "body": "{\"path\":\"{dir}/alpha-complete/.meta\",\"meta\":{\"_id\":\"99999999-9999-9999-9999-999999999999\",\"_emptyBrief\":{\"attempts\":1,\"outputChars\":0,\"tokens\":12},\"_inputs\":{\"architect\":{\"steer\":\"steer-hash\",\"crossRefs\":\"crossrefs-hash\",\"attemptedAt\":\"{timestamp}\",\"childContent\":{},\"crossRefContent\":{}}}},\"scope\":{\"ownedFiles\":0,\"childMetas\":0,\"totalFiles\":9},\"staleness\":{\"seconds\":0,\"score\":0},\"phaseState\":{\"architect\":\"fresh\",\"builder\":\"fresh\",\"critic\":\"fresh\"},\"owedPhase\":null,\"archive\":[{},{}]}"
+  },
   "metaDetail spaced path": {
     "status": 200,
     "contentType": "application/json; charset=utf-8",
@@ -98,6 +113,11 @@
     "status": 200,
     "contentType": "application/json; charset=utf-8",
     "body": "{\"path\":\"{dir}/alpha/.meta\",\"meta\":{\"_id\":\"11111111-1111-1111-1111-111111111111\",\"_generatedAt\":\"{timestamp}\",\"_architectTokens\":100,\"_builderTokens\":200,\"_criticTokens\":50,\"_steer\":\"focus on tests\",\"_emphasis\":2}}"
+  },
+  "updateMeta bookkeeping": {
+    "status": 200,
+    "contentType": "application/json; charset=utf-8",
+    "body": "{\"path\":\"{dir}/alpha-complete/.meta\",\"meta\":{\"_id\":\"99999999-9999-9999-9999-999999999999\",\"_generatedAt\":\"{timestamp}\",\"_structureHash\":\"e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855\",\"_synthesisCount\":1,\"_phaseState\":{\"architect\":\"fresh\",\"builder\":\"fresh\",\"critic\":\"fresh\"},\"_architectTokens\":10,\"_builderTokens\":20,\"_criticTokens\":5,\"_inputs\":{\"architect\":{\"steer\":\"steer-hash\",\"crossRefs\":\"crossrefs-hash\",\"attemptedAt\":\"{timestamp}\",\"childContent\":{},\"crossRefContent\":{}}},\"_emptyBrief\":{\"attempts\":1,\"outputChars\":0,\"tokens\":12},\"_steer\":\"focus on tests\"}}"
   },
   "updateMeta unknown meta": {
     "status": 404,
