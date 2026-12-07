@@ -99,11 +99,13 @@ export async function buildContextPackage(
   const related = options.related ?? (await readRelatedMetas(meta, node));
 
   // Child outputs, delta-aware (#169): full _content for a child new to
-  // this build, null for one already folded into the previous _content.
+  // this build, null for one already folded into the previous _content,
+  // undefined for one not yet synthesized.
   const childIsNew = newToBuild(meta, 'childContent', options.previousBuildAt);
   const childMetas: Record<string, unknown> = {};
   for (const child of related.children) {
-    childMetas[child.path] = childIsNew(child) ? child.content : null;
+    childMetas[child.path] =
+      child.content === undefined || childIsNew(child) ? child.content : null;
   }
   logger?.debug(
     {

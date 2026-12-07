@@ -273,16 +273,27 @@ describe('buildContextPackage — delta-aware context (Decisions 271, 276)', () 
 
   it('uses the related metas the caller already read', async () => {
     const related = {
-      children: [{ path: child.ownerPath, content: 'given', changedAt: T2 }],
+      children: [
+        { path: child.ownerPath, content: 'given', changedAt: T2 },
+        { path: '/unsynthesized', content: undefined, changedAt: undefined },
+      ],
       crossRefs: [],
+    };
+    const meta: MetaJson = {
+      _content: 'p',
+      _inputs: {
+        builder: { startedAt: T1, childContent: {}, crossRefContent: {} },
+      },
     };
     const ctx = await buildContextPackage(
       node,
-      {},
+      meta,
       createMockWatcher([]),
       undefined,
       { related },
     );
     expect(ctx.childMetas[child.ownerPath]).toBe('given');
+    // Not yet synthesized, not "unchanged", though its empty hash matches.
+    expect(ctx.childMetas).toHaveProperty(['/unsynthesized'], undefined);
   });
 });
