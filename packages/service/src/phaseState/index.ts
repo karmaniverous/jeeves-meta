@@ -5,6 +5,7 @@
  */
 
 export { derivePhaseState } from './derivePhaseState.js';
+export { applyDetection, detectChanges } from './detectChanges.js';
 export { computeInvalidation } from './invalidate.js';
 export {
   buildPhaseCandidates,

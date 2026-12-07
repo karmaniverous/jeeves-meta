@@ -17,7 +17,7 @@ import {
   getPriorityBand,
   isFullyFresh,
 } from './phaseTransitions.js';
-import { resolvePhaseState } from './resolvePhaseState.js';
+import { isRejected, resolvePhaseState } from './resolvePhaseState.js';
 
 /** Input for phase candidate selection (from listMetas entries). */
 export interface PhaseCandidateInput {
@@ -163,14 +163,20 @@ export function selectTier2Candidate(
 }
 
 /**
- * Select all fully-fresh, non-disabled, non-locked metas sorted by staleness
- * (descending — stalest first) for Tier 2 invalidation scanning.
+ * Select all fully-fresh or rejected, non-disabled, non-locked metas sorted
+ * by staleness (descending — stalest first) for Tier 2 change detection.
+ * A rejected meta is scanned so that a change can lift it (Decision 244).
  */
 export function selectAllTier2Candidates(
   metas: PhaseCandidateInput[],
 ): Tier2Candidate[] {
   return metas
-    .filter((m) => !m.locked && !m.disabled && isFullyFresh(m.phaseState))
+    .filter(
+      (m) =>
+        !m.locked &&
+        !m.disabled &&
+        (isFullyFresh(m.phaseState) || isRejected(m.meta, m.phaseState)),
+    )
     .sort((a, b) => b.actualStaleness - a.actualStaleness)
     .map((m) => ({ node: m.node, meta: m.meta }));
 }
