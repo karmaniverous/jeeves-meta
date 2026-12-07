@@ -20,7 +20,7 @@ The service reads a JSON config file specified via `--config` flag or `JEEVES_ME
 | `thinking` | string | `"low"` | Thinking level for spawned sessions |
 | `skipUnchanged` | boolean | `true` | `true`: a meta rebuilds only when its inputs change. `false`: every built meta's builder re-runs each time Tier 2 scans it, even with no change, so backoff never engages |
 | `metaProperty` | object | — (required) | Watcher metadata for live meta.json files. Avoid underscore-prefixed keys (e.g. `_meta`) — they may conflict with watcher reserved fields and break rendering. |
-| `metaArchiveProperty` | object | — (required) | Watcher metadata for archive snapshots. Same underscore-prefix caveat as `metaProperty`. |
+| `metaArchiveProperty` | object | — (deprecated) | Ignored since 0.21.0, which no longer registers the `meta-archive` rule; a config that still sets it loads with one deprecation warning, and `GET /config` echoes it. Removed in 4.0.0: remove it now (see [Migrating to 0.21](./migrating-to-0.21.md)). |
 
 ## Service Fields (extends MetaConfig)
 

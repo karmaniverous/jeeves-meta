@@ -154,4 +154,22 @@ describe('skills/jeeves-meta/SKILL.md content', () => {
       '- **Finding rejected metas:** `meta_list` with `filter: { errorCode: "EMPTY_BRIEF_REJECTED" }`; `meta_trigger` lifts a rejection',
     );
   });
+
+  it('describes archives without the meta-archive rule (#233)', () => {
+    const mentions = content
+      .split('\n')
+      .filter((line) => line.includes('metaArchiveProperty'));
+    expect(mentions).toHaveLength(2);
+    for (const line of mentions) expect(line).toMatch(/ignored/i);
+    expect(content).not.toContain('**/.meta/archive/*.json');
+    expect(section('Minimal Config Example')).toContain(
+      'A minimum viable config file requires `watcherUrl` and `metaProperty`:',
+    );
+    expect(section('meta_detail')).toContain(
+      'Archive entries are the snapshots in `.meta/archive/`, read from disk and projected like the meta',
+    );
+    expect(content).toContain(
+      "1. Add `**/.meta/archive/**` to the watcher's `watch.ignored`, keeping the entries already there.",
+    );
+  });
 });

@@ -56,12 +56,13 @@ The `autoSeedPass()` function is executed at the start of each scheduler tick (b
 
 ## Virtual Rules
 
-Two inference rules are registered with jeeves-watcher:
+One inference rule is registered with jeeves-watcher:
 
 | Rule | Matches | Purpose |
 | --- | --- | --- |
 | `meta-current` | `**/.meta/meta.json` | Index live synthesis with domain tags + extracted fields |
-| `meta-archive` | `**/.meta/archive/*.json` | Index archived snapshots |
+
+Archive snapshots (`.meta/archive/*.json`) have no rule since 0.21.0: `GET /metas/:path?includeArchive` reads them from disk. The watcher should ignore them (`**/.meta/archive/**` in `watch.ignored`; see [Migrating to 0.21](./migrating-to-0.21.md)).
 
 ## Config Hot-Reload
 
@@ -69,7 +70,7 @@ The service monitors its config file via `fs.watchFile`. Fields are divided into
 
 **Restart-required** (warn on change, no live effect): `port`, `watcherUrl`, `gatewayUrl`, `gatewayApiKey`, `defaultArchitect`, `defaultCritic`.
 
-**Hot-reloadable** (applied immediately): `schedule` (cron reschedule), `logging.level` (Pino level change), and all remaining fields (`reportChannel`, `reportTarget`, `serverKey`, `watcherHealthIntervalMs`, `tier2ScanLimit`, `autoSeed`, `architectEvery`, `depthWeight`, `maxArchive`, `maxLines`, `thinking`, `skipUnchanged`, `defaultSteer`, `metaProperty`, `metaArchiveProperty`). Removing an optional field unsets it.
+**Hot-reloadable** (applied immediately): `schedule` (cron reschedule), `logging.level` (Pino level change), and all remaining fields (`reportChannel`, `reportTarget`, `serverKey`, `watcherHealthIntervalMs`, `tier2ScanLimit`, `autoSeed`, `architectEvery`, `depthWeight`, `maxArchive`, `maxLines`, `thinking`, `skipUnchanged`, `defaultSteer`, `metaProperty`). Removing an optional field unsets it. The deprecated `metaArchiveProperty` is ignored, with one warning per process.
 
 ## Phase-State Machine
 

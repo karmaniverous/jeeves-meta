@@ -107,7 +107,6 @@ Full example with all optional fields:
   "schedule": "*/30 * * * *",
   "reportChannel": "C0AK9D0GL5A",
   "metaProperty": { "_meta": "current" },
-  "metaArchiveProperty": { "_meta": "archive" },
   "logging": { "level": "info" }
 }
 ```

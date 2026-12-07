@@ -4,7 +4,7 @@ title: Virtual Rules
 
 # Virtual Rules
 
-The jeeves-meta **service** registers two virtual inference rules with jeeves-watcher at startup. The plugin does not register rules.
+The jeeves-meta **service** registers one virtual inference rule with jeeves-watcher at startup. The plugin does not register rules.
 
 ## meta-current
 
@@ -19,11 +19,11 @@ Indexes live synthesis files with configurable domain tags and extracted fields:
 
 Renders as Markdown with the `_content` synthesis body.
 
-## meta-archive
+## Archive snapshots
 
-Matches: `**/.meta/archive/*.json`
+Since service 0.21.0 no rule matches `**/.meta/archive/*.json`: the `meta-archive` rule earlier versions registered is gone, and leaves a running watcher as soon as the service registers its rule set, which replaces the old one. `meta_detail` with `includeArchive` reads archive snapshots from disk, so archive search through the watcher is no longer supported, and the `metaArchiveProperty` config key is deprecated and ignored.
 
-Indexes archived snapshots with `archived` and `archived_at` flags. Renders the archived `_content`.
+The watcher still indexes every file under its watch paths, so add `**/.meta/archive/**` to its `watch.ignored` and prune the existing points. The service's `migrating-to-0.21.md` guide gives the procedure.
 
 ## Re-registration
 
