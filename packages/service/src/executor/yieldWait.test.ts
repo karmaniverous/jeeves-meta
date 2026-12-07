@@ -83,6 +83,37 @@ describe('a listed session with no status, whatever its history', () => {
   });
 });
 
+describe('the history the executor reads (Decision 292(b))', () => {
+  it('asks for the last 10 messages, tools as includeTools false keeps them', async () => {
+    const gateway = installFakeGateway({ output: 'out' });
+    await executor.spawn('task');
+    const reads = gateway.calls.filter((c) => c.tool === 'sessions_history');
+    expect(reads.length).toBeGreaterThan(0);
+    for (const read of reads)
+      expect(read.args).toEqual({
+        sessionKey: FAKE_SESSION_KEY,
+        limit: 10,
+        includeTools: false,
+      });
+  });
+
+  it('reads up to 500 messages for the parse-failure diagnostic', async () => {
+    const gateway = installFakeGateway({
+      history: () => [assistant(toolCall('sessions_yield'))],
+    });
+    await expect(executor.sessionToolCalls(FAKE_SESSION_KEY)).resolves.toEqual({
+      sessionsSpawn: false,
+      sessionsYield: true,
+    });
+    expect(gateway.calls).toEqual([
+      {
+        tool: 'sessions_history',
+        args: { sessionKey: FAKE_SESSION_KEY, limit: 500, includeTools: false },
+      },
+    ]);
+  });
+});
+
 describe('the yield-aware wait', () => {
   it('waits for the file when a yielded session drops out of the list', async () => {
     const gateway = installFakeGateway({
