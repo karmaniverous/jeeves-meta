@@ -105,7 +105,7 @@ export const synthesizeResponseSchema = z.union([
   z.object({
     status: z.literal('queued'),
     path: z.string(),
-    /** `null` for a path with no `.meta/`. */
+    /** `null` when the meta could not be read (a malformed `meta.json`). */
     owedPhase: owedPhase(),
     queuePosition: z.number(),
     alreadyQueued: z.boolean(),

@@ -4,9 +4,9 @@
  * @module phaseState
  */
 
+export { liftedPhaseState } from './assessChanges.js';
 export { derivePhaseState } from './derivePhaseState.js';
 export { applyDetection, detectChanges } from './detectChanges.js';
-export { computeInvalidation } from './invalidate.js';
 export {
   buildPhaseCandidates,
   type PhaseCandidate,
@@ -21,7 +21,6 @@ export {
   builderSuccess,
   criticSuccess,
   freshPhaseState,
-  getOwedPhase,
   getPriorityBand,
   isFullyFresh,
   phaseFailed,

@@ -14,11 +14,19 @@
  * - `decode`: a `:path` decoded once (Decision 202).
  * - `readiness`: a route matched as ungated during start-up (Decision 199).
  * - `watcher`: `GET /metas` with the watcher down (Decision 216).
+ * - `unknown-meta`: `POST /synthesize` for a path that is not a meta
+ *   answers 404 (0.21.0 spec, #247; Decisions 225, 251(a)).
  * - `body`: a 2xx body that changed only at listed paths, each under the
  *   0.21.0 item that allows it ({@link BodyChange}; Decisions 270, 289).
  */
 export type DepartureItem =
-  'error-body' | 'validation' | 'decode' | 'readiness' | 'watcher' | 'body';
+  | 'error-body'
+  | 'validation'
+  | 'decode'
+  | 'readiness'
+  | 'watcher'
+  | 'unknown-meta'
+  | 'body';
 
 /**
  * The 0.21.0 item that allows a changed path in a 2xx body.
@@ -190,6 +198,13 @@ export const WIRE_DEPARTURES: Readonly<Partial<Record<string, WireDeparture>>> =
     'preview corpus-wide': body(noNewInputs, {
       'input-status': newInputStatus,
     }),
+    // #247: a path that is not a meta is not queued (Decision 225).
+    'synthesize unknown meta': {
+      before: "202 { status: 'queued', owedPhase: null }",
+      item: 'unknown-meta',
+      status: 404,
+      code: 'META_NOT_FOUND',
+    },
     'listMetas watcher unreachable': {
       before: '500 INTERNAL_ERROR with the raw cause',
       item: 'watcher',

@@ -46,6 +46,12 @@ A meta whose `_builder` is missing or holds only whitespace (an empty brief stor
 
 Each `GET /metas` item gains `errorCode`: the meta's `_error.code`, or `null`. It is a default field, so a client that compares items field by field sees one more. The query gains an exact-match `errorCode` filter (`GET /metas?errorCode=<code>`).
 
+## `POST /synthesize` for an unknown path answers 404
+
+`POST /synthesize` with a path that has no `.meta/meta.json` now answers 404 `META_NOT_FOUND` and queues nothing ([#247](https://github.com/karmaniverous/jeeves-meta/issues/247)). 0.20 answered 202 `queued` with `owedPhase: null`. A path whose `meta.json` exists but cannot be parsed is still queued. Check any script or automation that triggers paths it has not seeded.
+
+`POST /synthesize` with a path now saves what change detection finds before it answers, as the scheduler's Tier 2 pass does (the invalidated phase state, and a baseline for a meta that has none). A meta rejected for repeated empty briefs is lifted by a manual trigger: its error is cleared and it is queued with `owedPhase: architect`. Without a path, it selects the next meta as the scheduler does, change detection included.
+
 ## New `meta.json` fields
 
 `_inputs` (what each phase last ran with, as hashes and start times) and `_emptyBrief` are engine-managed. Do not edit them; `PATCH /metas/:path` rejects them.

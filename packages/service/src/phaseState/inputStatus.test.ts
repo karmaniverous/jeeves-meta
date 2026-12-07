@@ -1,19 +1,12 @@
 /**
- * Unit tests for the computeInvalidation wrapper: change detection, then
- * the owed-phase rule, in the shape `/preview` and `POST /synthesize` use.
- * The comparisons themselves are tested in assessChanges.test.ts and
- * detectChanges.test.ts.
+ * Unit tests for `inputStatusOf`: `/preview`'s input flags from what change
+ * detection found (Decision 259). The comparisons themselves are tested in
+ * assessChanges.test.ts and detectChanges.test.ts.
  *
- * @module phaseState/invalidate.test
+ * @module phaseState/inputStatus.test
  */
 
-import {
-  mkdirSync,
-  mkdtempSync,
-  readFileSync,
-  rmSync,
-  writeFileSync,
-} from 'node:fs';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
@@ -24,7 +17,8 @@ import { hashCrossRefs, hashText } from '../inputs/hash.js';
 import { normalizePath } from '../normalizePath.js';
 import type { MetaInputs, MetaJson, PhaseState } from '../schema/index.js';
 import { computeStructureHash } from '../structureHash.js';
-import { computeInvalidation } from './invalidate.js';
+import { detectChanges } from './detectChanges.js';
+import { inputStatusOf } from './inputStatus.js';
 
 vi.mock('../prompts/index.js', () => ({
   getDefaultArchitectPrompt: () => 'default-architect-prompt',
@@ -80,14 +74,14 @@ afterEach(() => {
   rmSync(dir, { recursive: true, force: true });
 });
 
-const run = (meta: MetaJson, scope = SCOPE) =>
-  computeInvalidation(meta, scope, config, node);
+const run = async (meta: MetaJson, scope = SCOPE) => {
+  const detection = await detectChanges(meta, node, config, scope);
+  return { detection, inputStatus: inputStatusOf(meta, detection) };
+};
 
-describe('computeInvalidation', () => {
-  it('leaves a fully fresh meta fresh when nothing changed', async () => {
+describe('inputStatusOf', () => {
+  it('reports nothing when nothing changed', async () => {
     const result = await run(built());
-    expect(result.phaseState).toEqual(fresh);
-    expect(result.architectInvalidators).toEqual([]);
     expect(result.inputStatus).toEqual({
       structureHash: computeStructureHash(SCOPE),
       steerChanged: false,
@@ -133,59 +127,17 @@ describe('computeInvalidation', () => {
     expect(inputStatus.crossRefContentChanged).toBe(false);
   });
 
-  it('reports detected changes and the rule reasons together', async () => {
+  it('reports steer and _crossRefs declaration changes', async () => {
     const meta = built({
       _steer: 'new',
       _crossRefs: ['/x'],
       _synthesisCount: 10,
     });
     const result = await run(meta, [...SCOPE, '/nowhere/b.md']);
-    expect(result.architectInvalidators).toEqual([
-      'structureHash',
-      'steer',
-      '_crossRefs',
-    ]);
-    expect(result.inputStatus.steerChanged).toBe(true);
-    expect(result.inputStatus.crossRefsDeclChanged).toBe(true);
-    expect(result.phaseState).toEqual({
-      architect: 'pending',
-      builder: 'stale',
-      critic: 'stale',
-    });
-  });
-
-  it('reports architectEvery from the rule when nothing was detected', async () => {
-    const result = await run(built({ _synthesisCount: 10 }));
-    expect(result.architectInvalidators).toEqual(['architectEvery']);
-    expect(result.phaseState.architect).toBe('pending');
-  });
-
-  it('reports firstRun for a meta with no brief', async () => {
-    const result = await run({ _structureHash: computeStructureHash(SCOPE) });
-    expect(result.architectInvalidators).toEqual(['firstRun']);
-    expect(result.phaseState.architect).toBe('pending');
-  });
-
-  it('keeps a failed phase failed: actors save it, the rule retries on read', async () => {
-    const failed: PhaseState = {
-      architect: 'fresh',
-      builder: 'failed',
-      critic: 'stale',
-    };
-    const result = await run(built({ _phaseState: failed }));
-    expect(result.phaseState).toEqual(failed);
-    expect(result.architectInvalidators).toEqual([]);
-  });
-
-  it('applies Tier 1 over a failed builder without retrying it', async () => {
-    const meta = built({
-      _builder: ' ',
-      _phaseState: { architect: 'fresh', builder: 'failed', critic: 'stale' },
-    });
-    expect((await run(meta)).phaseState).toEqual({
-      architect: 'pending',
-      builder: 'failed',
-      critic: 'stale',
+    expect(result.inputStatus).toMatchObject({
+      structureHash: computeStructureHash([...SCOPE, '/nowhere/b.md']),
+      steerChanged: true,
+      crossRefsDeclChanged: true,
     });
   });
 
@@ -208,9 +160,11 @@ describe('computeInvalidation', () => {
       },
     });
     const result = await run(meta);
-    expect(result.inputStatus.crossRefContentChanged).toBe(true);
-    expect(result.architectInvalidators).toEqual([]);
-    expect(result.phaseState.builder).toBe('pending');
+    expect(result.inputStatus).toMatchObject({
+      crossRefContentChanged: true,
+      childContentChanged: false,
+      steerChanged: false,
+    });
   });
 
   it('reports stale prompt snapshots without invalidating (#163)', async () => {
@@ -219,7 +173,7 @@ describe('computeInvalidation', () => {
     );
     expect(result.inputStatus.architectChanged).toBe(true);
     expect(result.inputStatus.criticChanged).toBe(true);
-    expect(result.phaseState).toEqual(fresh);
+    expect(result.detection.phaseState).toEqual(fresh);
   });
 
   it('treats matching or absent prompt snapshots as current', async () => {
@@ -228,15 +182,5 @@ describe('computeInvalidation', () => {
     );
     expect(result.inputStatus.architectChanged).toBe(false);
     expect(result.inputStatus.criticChanged).toBe(false);
-  });
-
-  it('persists nothing', async () => {
-    mkdirSync(node.metaPath, { recursive: true });
-    const path = join(node.metaPath, 'meta.json');
-    const meta = built({ _inputs: undefined, _steer: 'changed' });
-    writeFileSync(path, JSON.stringify(meta));
-    const result = await run(meta);
-    expect(result.detection.baselines).toBeDefined();
-    expect(JSON.parse(readFileSync(path, 'utf8'))).toEqual(meta);
   });
 });

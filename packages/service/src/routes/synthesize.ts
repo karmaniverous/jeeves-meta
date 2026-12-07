@@ -1,29 +1,71 @@
 /**
- * POST /synthesize route handler.
- *
- * Path-targeted triggers create explicit override entries in the queue.
- * Corpus-wide triggers discover the stalest candidate.
+ * POST /synthesize: a manual trigger (#247; Decisions 251(a), 254,
+ * 273(d), 275(a,c)). With a path: 404 when no `.meta/meta.json` exists;
+ * otherwise change detection, persisted, then the owed-phase rule, and a
+ * rejected meta has its rejection lifted. Without a path: the selection
+ * function, its Tier 2 pass persisted and time-bounded. Either way the
+ * meta is queued with origin `manual`.
  *
  * @module routes/synthesize
  */
 
+import { existsSync } from 'node:fs';
+import { join } from 'node:path';
+
 import type { PhaseName } from '@karmaniverous/jeeves-meta-core';
 
-import { MetaWatcherUnavailable } from '../api/errors.js';
+import { capArg, MetaNotFound, MetaWatcherUnavailable } from '../api/errors.js';
 import type { MetaHandlers } from '../api/handlerTypes.js';
+import { SELECTION_BUDGET_MS } from '../constants.js';
 import { buildMinimalNode } from '../discovery/buildMinimalNode.js';
-import { getScopeFiles } from '../discovery/index.js';
-import { resolveMetaDir } from '../lock.js';
+import { acquireLock, releaseLock, resolveMetaDir } from '../lock.js';
 import { normalizePath } from '../normalizePath.js';
-import { persistPhaseState } from '../orchestrator/runPhase.js';
-import {
-  buildPhaseCandidates,
-  computeInvalidation,
-  getOwedPhase,
-  selectPhaseCandidate,
-} from '../phaseState/index.js';
-import { readMetaJson } from '../readMetaJson.js';
+import { liftedPhaseState } from '../phaseState/index.js';
+import { inspectMeta, persistInspection } from '../scheduler/inspect.js';
+import { selectNext } from '../scheduler/selectNext.js';
+import type { MetaJson } from '../schema/index.js';
 import type { RouteDeps } from './index.js';
+
+/** What detection on a targeted meta found. */
+interface Targeted {
+  /** The meta as detected, or undefined when it could not be read. */
+  meta?: MetaJson;
+  owedPhase: PhaseName | null;
+}
+
+/**
+ * Detect changes on a targeted meta and persist them, as Tier 2 does. A
+ * rejected meta is lifted (architect pending, `_error` and `_emptyBrief`
+ * cleared), so it owes the architect (Decisions 254, 275(c)). Nothing is
+ * persisted while another holder has the meta's lock.
+ */
+async function detectTargeted(
+  metaDir: string,
+  deps: RouteDeps,
+): Promise<Targeted> {
+  const { config, watcher } = deps;
+  const node = await buildMinimalNode(normalizePath(metaDir), watcher);
+  const inspection = await inspectMeta(node, deps);
+  const { rule, meta } = inspection;
+  const lift = rule.rejected
+    ? {
+        _phaseState: liftedPhaseState(rule.phaseState),
+        _error: undefined,
+        _emptyBrief: undefined,
+      }
+    : undefined;
+  if (acquireLock(metaDir)) {
+    try {
+      await persistInspection(inspection, config, lift);
+      deps.cache.invalidate();
+    } finally {
+      releaseLock(metaDir);
+    }
+  }
+  return lift
+    ? { meta: { ...meta, ...lift }, owedPhase: 'architect' }
+    : { meta, owedPhase: rule.owedPhase };
+}
 
 /**
  * The `synthesize` handler.
@@ -36,55 +78,24 @@ export function createSynthesizeHandlers(
 ): Pick<MetaHandlers, 'synthesize'> {
   return {
     synthesize: async ({ body }) => {
-      const { config, watcher, queue, cache } = deps;
+      const { config, watcher, queue, cache, logger } = deps;
 
       if (body.path) {
-        // Path-targeted trigger: create override entry
         const targetPath = resolveMetaDir(body.path);
-
-        // Read meta and recompute invalidation against current inputs
-        // (structure hash, steer, cross-refs, prompt snapshots) rather than
-        // trusting the cached _phaseState. Fixes #160.
-        let owedPhase: PhaseName | null = null;
-        let meta;
-        try {
-          meta = await readMetaJson(targetPath);
-          const node = await buildMinimalNode(
-            normalizePath(targetPath),
-            watcher,
-          );
-          const { scopeFiles } = await getScopeFiles(node, watcher);
-          const invalidation = await computeInvalidation(
-            meta,
-            scopeFiles,
-            config,
-            node,
-          );
-
-          owedPhase = getOwedPhase(invalidation.phaseState);
-
-          // Persist recomputed phase state + structure hash when stale.
-          // Matches the scheduler's Tier 2 pattern: always persist so the
-          // stored _phaseState reflects reality for subsequent reads.
-          if (owedPhase) {
-            await persistPhaseState(
-              {
-                metaPath: targetPath,
-                current: meta,
-                config,
-                structureHash: invalidation.inputStatus.structureHash,
-              },
-              invalidation.phaseState,
-              {},
-            );
-            cache.invalidate();
-          }
-        } catch {
-          // Meta unreadable or watcher unavailable — proceed,
-          // phase will be evaluated at dequeue time
+        // "A known meta" is a meta.json on disk (Decision 251(a)).
+        if (!existsSync(join(targetPath, 'meta.json'))) {
+          throw new MetaNotFound(capArg(body.path));
         }
 
-        // Fully fresh meta → skip
+        let found: Targeted = { owedPhase: null };
+        try {
+          found = await detectTargeted(targetPath, deps);
+        } catch {
+          // A malformed meta.json, or the watcher unavailable: queue it;
+          // its phase is resolved when it runs.
+        }
+
+        const { meta, owedPhase } = found;
         if (owedPhase === null && meta && (meta._phaseState || meta._content)) {
           return {
             status: 200,
@@ -111,18 +122,19 @@ export function createSynthesizeHandlers(
         } as const;
       }
 
-      // Corpus-wide trigger: discover stalest candidate
+      // No path: select as the scheduler does, persisting Tier 2's findings.
       let result;
       try {
         result = await cache.get(config, watcher);
       } catch {
         throw new MetaWatcherUnavailable('discover candidates');
       }
-      const candidates = buildPhaseCandidates(
+      const { winner, wrote } = await selectNext(
         result.entries,
-        config.architectEvery,
+        { config, watcher, logger },
+        { deadline: Date.now() + SELECTION_BUDGET_MS },
       );
-      const winner = selectPhaseCandidate(candidates, config.depthWeight);
+      if (wrote) cache.invalidate();
       if (!winner) {
         return {
           status: 200,
@@ -133,17 +145,15 @@ export function createSynthesizeHandlers(
         } as const;
       }
 
-      const stalest = winner.node.metaPath;
-      const enqueueResult = queue.enqueue(stalest, 'manual');
-
+      const enqueued = queue.enqueue(winner.node.metaPath, 'manual');
       return {
         status: 202,
         body: {
           status: 'queued',
-          path: stalest,
+          path: winner.node.metaPath,
           owedPhase: winner.owedPhase,
-          queuePosition: enqueueResult.position,
-          alreadyQueued: enqueueResult.alreadyQueued,
+          queuePosition: enqueued.position,
+          alreadyQueued: enqueued.alreadyQueued,
         },
       } as const;
     },
