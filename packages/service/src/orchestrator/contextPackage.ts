@@ -17,7 +17,11 @@ import {
   getScopeFiles,
   type MetaNode,
 } from '../discovery/index.js';
-import { readRelatedMetas, type RelatedMetas } from '../inputs/index.js';
+import {
+  effectiveSteer,
+  readRelatedMetas,
+  type RelatedMetas,
+} from '../inputs/index.js';
 import type { MetaContext, WatcherClient } from '../interfaces/index.js';
 import type { MinimalLogger } from '../logger/index.js';
 import type { MetaJson } from '../schema/index.js';
@@ -63,6 +67,11 @@ export interface ContextOptions {
    * `_generatedAt` as read before the phase runs.
    */
   previousBuildAt?: string;
+  /**
+   * The service's `defaultSteer`: the prompts take the effective steer, the
+   * meta's own `_steer`, else this (Decisions 221, 290).
+   */
+  defaultSteer?: string;
 }
 
 /**
@@ -156,7 +165,7 @@ export async function buildContextPackage(
     newCrossRefs,
     previousContent: meta._content ?? null,
     previousFeedback: meta._feedback ?? null,
-    steer: meta._steer ?? null,
+    steer: effectiveSteer(meta, options) ?? null,
     previousState: meta._state ?? null,
     archives,
     ancestorBuilder,

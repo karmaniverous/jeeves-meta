@@ -38,7 +38,7 @@ export interface MetaContext {
   /** _feedback from the last cycle, or null on first run. */
   previousFeedback: string | null;
 
-  /** Current _steer value, or null if unset. */
+  /** The effective steer (own `_steer`, else `defaultSteer`), or null. */
   steer: string | null;
 
   /** _state from the last cycle, or null on first run. */

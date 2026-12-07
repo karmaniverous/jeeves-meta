@@ -53,6 +53,7 @@ export async function runArchitect(
   const ctx = await buildContextPackage(node, currentMeta, watcher, logger, {
     related,
     previousBuildAt: options.previousBuildAt,
+    defaultSteer: config.defaultSteer,
   });
   // Every attempt that reaches the spawn records what it ran with, success
   // or failure, a spawn the gateway refuses included (Decisions 274, 278).

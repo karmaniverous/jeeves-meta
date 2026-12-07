@@ -51,6 +51,7 @@ export async function runCritic(
 
   const ctx = await buildContextPackage(node, currentMeta, watcher, logger, {
     previousBuildAt: options.previousBuildAt,
+    defaultSteer: config.defaultSteer,
   });
 
   // Build critic task using current meta's _content
