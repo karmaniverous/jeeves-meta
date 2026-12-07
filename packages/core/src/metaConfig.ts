@@ -34,8 +34,12 @@ export const metaConfigSchema = z.object({
   /** Watcher metadata properties applied to live .meta/meta.json files. No default — set by installer. */
   metaProperty: z.record(z.string(), z.unknown()),
 
-  /** Watcher metadata properties applied to archive snapshots. No default — set by installer. */
-  metaArchiveProperty: z.record(z.string(), z.unknown()),
+  /**
+   * Deprecated: formerly the watcher metadata for archive snapshots (the
+   * `meta-archive` rule, which service 0.21.0 no longer registers). Accepted
+   * and ignored, with a one-time warning; removed in 4.0.0 (#233).
+   */
+  metaArchiveProperty: z.record(z.string(), z.unknown()).optional(),
 });
 
 /** Inferred type for core meta configuration. */

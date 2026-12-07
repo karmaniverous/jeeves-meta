@@ -243,7 +243,7 @@ export function createMetasHandlers(
           response.archive = await readArchiveFromWatcher(
             watcher,
             targetNode.metaPath,
-            config.metaArchiveProperty,
+            config.metaArchiveProperty ?? {},
             limit,
             projectMeta,
           );

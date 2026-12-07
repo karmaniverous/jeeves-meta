@@ -72,4 +72,16 @@ describe('GET /config', () => {
     expect(body.code).toBe('META_INVALID_JSONPATH');
     expect(body.message).toMatch(/^Invalid JSONPath: /);
   });
+
+  it('echoes a deprecated metaArchiveProperty only when set (282(i))', async () => {
+    const res = await app.inject({ method: 'GET', url: '/config' });
+    expect(res.json<Record<string, unknown>>().metaArchiveProperty).toEqual({});
+    const bare = createTestApp(
+      makeTestDeps({ config: { metaArchiveProperty: undefined } }),
+    );
+    await bare.ready();
+    const without = await bare.inject({ method: 'GET', url: '/config' });
+    expect(without.json()).not.toHaveProperty('metaArchiveProperty');
+    await bare.close();
+  });
 });

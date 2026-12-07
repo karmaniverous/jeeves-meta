@@ -1,8 +1,8 @@
 /**
  * Tests for `META_CATALOG` and what derives from it: the 13 entries with
  * their routes, auth and kinds (spec 4.4.1, Decisions 183, 192, 208), the
- * error-code
- * table, and `metaConfigSchema` unchanged (jeeves-tools imports it).
+ * error-code table, and `metaConfigSchema`, whose only 0.21.0 change is an
+ * optional `metaArchiveProperty` (jeeves-tools imports it; Decision 222).
  *
  * @module catalog.test
  */
@@ -77,7 +77,16 @@ describe('META_ERROR_CODES', () => {
 });
 
 describe('metaConfigSchema', () => {
-  it('is unchanged (jeeves-tools imports it)', () => {
+  it('changes only metaArchiveProperty (jeeves-tools imports it)', () => {
     expect(z.toJSONSchema(metaConfigSchema, { io: 'input' })).toMatchSnapshot();
+  });
+
+  it('accepts a config with or without metaArchiveProperty (#233)', () => {
+    const base = { watcherUrl: 'http://localhost:1936', metaProperty: {} };
+    expect(metaConfigSchema.parse(base).metaArchiveProperty).toBeUndefined();
+    expect(
+      metaConfigSchema.parse({ ...base, metaArchiveProperty: { a: 1 } })
+        .metaArchiveProperty,
+    ).toEqual({ a: 1 });
   });
 });
