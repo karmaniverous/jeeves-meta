@@ -11,6 +11,7 @@ import { join } from 'node:path';
 import type { FastifyInstance } from 'fastify';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
+import { computeStructureHash } from '../structureHash.js';
 import {
   createTestApp,
   createTestMeta,
@@ -256,5 +257,32 @@ describe('GET /preview', () => {
 
     expect(body.architectWillRun).toBe(true);
     expect(body.architectReason).toContain('no cached builder');
+  });
+
+  it('shows a failed builder as failed and owing the builder (0.20 behaviour, until task 20)', async () => {
+    const owner = join(previewRoot, 'failed-builder');
+    const metaJsonPath = createTestMeta(owner, {
+      _content: '# Synthesis',
+      _builder: 'Brief',
+      _generatedAt: new Date(Date.now() - 3600_000).toISOString(),
+      _structureHash: computeStructureHash([]),
+      _phaseState: { architect: 'fresh', builder: 'failed', critic: 'stale' },
+    });
+    app = createTestApp(
+      makeTestDeps({ watcher: makeTestWatcher([metaJsonPath]) }),
+    );
+    await app.ready();
+
+    const res = await app.inject({
+      method: 'GET',
+      url: `/preview?path=${encodeURIComponent(join(owner, '.meta'))}`,
+    });
+
+    const body = res.json<{
+      owedPhase: string;
+      phaseState: { builder: string };
+    }>();
+    expect(body.owedPhase).toBe('builder');
+    expect(body.phaseState.builder).toBe('failed');
   });
 });
