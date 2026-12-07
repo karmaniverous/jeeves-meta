@@ -194,11 +194,12 @@ export class GatewayExecutor implements MetaExecutor {
   private async poll(spawned: Spawned): Promise<MetaSpawnResult | undefined> {
     const { sessionKey, outputPath } = spawned;
     try {
-      const messages = await this.client.history(sessionKey);
       // Completion is gated on sessions_list only: history stop reasons
-      // can false-positive on sessions_yield artifacts (#200).
+      // can false-positive on sessions_yield artifacts (#200). History is
+      // read after it, so the yield check sees the latest messages.
       const info = await this.client.sessionInfo(sessionKey);
       if (!info.completed) return undefined;
+      const messages = await this.client.history(sessionKey);
       // Tokens are read when the output is collected (Decision 262).
       const tokens = info.tokens;
 

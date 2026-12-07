@@ -20,7 +20,7 @@ export type FakeMessage = Record<string, unknown>;
 /** One `sessions_list` entry for the spawned session, or absent. */
 export type FakeSession = Record<string, unknown> | undefined;
 
-/** What the fake gateway does, by poll (1-based `sessions_history` call). */
+/** What the fake gateway does, by poll (1-based `sessions_list` call). */
 export interface FakeGatewayScript {
   /** Output file content; omit for a session that writes no file. */
   output?: string;
@@ -89,7 +89,7 @@ const reply = (result: unknown) => ({
 export interface FakeGateway {
   /** Every invoked tool, in order, with its args. */
   calls: Array<{ tool: string; args: Record<string, unknown> }>;
-  /** `sessions_history` calls so far. */
+  /** Polls (`sessions_list` calls) so far. */
   polls: () => number;
 }
 
@@ -117,6 +117,12 @@ export function installFakeGateway(script: FakeGatewayScript): FakeGateway {
         return reply({ details: { childSessionKey: FAKE_SESSION_KEY } });
       }
       case 'sessions_history': {
+        const messages = script.history?.(polls) ?? [
+          { role: 'assistant', content: 'ANNOUNCE_SKIP' },
+        ];
+        return reply({ details: { messages } });
+      }
+      case 'sessions_list': {
         polls++;
         if (
           script.output !== undefined &&
@@ -124,12 +130,6 @@ export function installFakeGateway(script: FakeGatewayScript): FakeGateway {
           polls === (script.writeOnPoll ?? 1)
         )
           writeFileSync(outputPath, script.output);
-        const messages = script.history?.(polls) ?? [
-          { role: 'assistant', content: 'ANNOUNCE_SKIP' },
-        ];
-        return reply({ details: { messages } });
-      }
-      case 'sessions_list': {
         const session = script.session
           ? script.session(polls)
           : { status: 'done', totalTokens: 100 };

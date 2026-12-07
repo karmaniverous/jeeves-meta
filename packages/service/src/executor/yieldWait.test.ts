@@ -89,12 +89,27 @@ describe('the history the executor reads (Decision 292(b))', () => {
     await executor.spawn('task');
     const reads = gateway.calls.filter((c) => c.tool === 'sessions_history');
     expect(reads.length).toBeGreaterThan(0);
+
     for (const read of reads)
       expect(read.args).toEqual({
         sessionKey: FAKE_SESSION_KEY,
         limit: 10,
         includeTools: false,
       });
+  });
+
+  it('reads it only once the session can be collected', async () => {
+    const gateway = installFakeGateway({
+      output: 'out',
+      writeOnPoll: 3,
+      session: (poll) =>
+        poll < 3 ? { status: 'running' } : { status: 'done' },
+    });
+    await executor.spawn('task');
+    expect(gateway.polls()).toBe(3);
+    const tools = gateway.calls.map((c) => c.tool);
+    expect(tools.filter((t) => t === 'sessions_history')).toHaveLength(1);
+    expect(tools.at(-1)).toBe('sessions_history');
   });
 
   it('reads up to 500 messages for the parse-failure diagnostic', async () => {
