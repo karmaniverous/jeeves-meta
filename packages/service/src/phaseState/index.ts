@@ -9,6 +9,7 @@ export { applyDetection, detectChanges } from './detectChanges.js';
 export { computeInvalidation } from './invalidate.js';
 export {
   buildPhaseCandidates,
+  type PhaseCandidate,
   type PhaseCandidateInput,
   rankPhaseCandidates,
   selectAllTier2Candidates,

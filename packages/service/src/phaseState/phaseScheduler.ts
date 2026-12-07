@@ -2,8 +2,9 @@
  * Corpus-wide phase scheduler.
  *
  * Selects the highest-priority ready phase across all metas.
- * Priority: critic (band 1) \> builder (band 2) \> architect (band 3).
- * Tiebreak within band: weighted staleness (§3.9).
+ * Metas whose last sequence failed rank last (Decision 283); then priority:
+ * critic (band 1) \> builder (band 2) \> architect (band 3). Tiebreak
+ * within band: weighted staleness (§3.9).
  *
  * @module phaseState/phaseScheduler
  */
@@ -59,6 +60,8 @@ export interface PhaseCandidate {
   phaseState: PhaseState;
   owedPhase: PhaseName;
   band: 1 | 2 | 3;
+  /** Its last sequence failed (`_error` is set): it ranks last. */
+  failed: boolean;
   actualStaleness: number;
   effectiveStaleness: number;
 }
@@ -66,8 +69,9 @@ export interface PhaseCandidate {
 /**
  * Rank all eligible phase candidates by priority.
  *
- * Filters to pending phases, computes effective staleness, and sorts by
- * band (ascending: critic first) then effective staleness (descending).
+ * Filters to pending phases, computes effective staleness, and sorts metas
+ * whose last sequence failed after the others (Decision 283), then by band
+ * (ascending: critic first), then effective staleness (descending).
  *
  * Used by selectPhaseCandidate (returns first) and the queue route (returns all).
  */
@@ -108,13 +112,16 @@ export function rankPhaseCandidates(
       phaseState: m.phaseState,
       owedPhase,
       band: getPriorityBand(m.phaseState)!,
+      failed: m.meta._error !== undefined,
       actualStaleness: ws.actualStaleness,
       effectiveStaleness: ws.effectiveStaleness,
     };
   });
 
-  // Sort by band (ascending = critic first) then effective staleness (descending)
+  // Failed last, then band (ascending = critic first), then effective
+  // staleness (descending).
   candidates.sort((a, b) => {
+    if (a.failed !== b.failed) return a.failed ? 1 : -1;
     if (a.band !== b.band) return a.band - b.band;
     return b.effectiveStaleness - a.effectiveStaleness;
   });
@@ -140,26 +147,6 @@ export function selectPhaseCandidate(
 export interface Tier2Candidate {
   node: MetaNode;
   meta: MetaJson;
-}
-
-/**
- * Select the stalest all-fresh, non-disabled, non-locked meta for Tier 2
- * invalidation. These are metas that Tier 1 considers fully fresh but may
- * have structural or steer changes detectable only via I/O.
- *
- * @param metas - Phase candidate inputs (after Tier 1 filtering).
- * @returns The stalest all-fresh candidate, or null if none exist.
- */
-export function selectTier2Candidate(
-  metas: PhaseCandidateInput[],
-): Tier2Candidate | null {
-  const eligible = metas
-    .filter((m) => !m.locked && !m.disabled && isFullyFresh(m.phaseState))
-    .sort((a, b) => b.actualStaleness - a.actualStaleness);
-
-  if (eligible.length === 0) return null;
-
-  return { node: eligible[0].node, meta: eligible[0].meta };
 }
 
 /**
