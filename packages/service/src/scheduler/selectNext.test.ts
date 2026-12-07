@@ -170,4 +170,23 @@ describe('selectNext', () => {
     });
     expect((await selectNext([quiet], deps())).winner).toBeNull();
   });
+
+  it('falls back to Tier 1, with a warning, when Tier 2 fails', async () => {
+    const hit = entry('hit', changed());
+    const other = entry('other', owed());
+    const failing = {
+      ...watcher,
+      walk: vi.fn(() => Promise.reject(new Error('watcher down'))),
+    } as unknown as WatcherClient;
+    logger.warn.mockClear();
+    const result = await selectNext([other, hit], {
+      config,
+      watcher: failing,
+      logger,
+    });
+    expect(result.winner?.node.metaPath).toBe(other.path);
+    // It may have written before failing: the caller refreshes its list.
+    expect(result.wrote).toBe(true);
+    expect(logger.warn).toHaveBeenCalledTimes(1);
+  });
 });

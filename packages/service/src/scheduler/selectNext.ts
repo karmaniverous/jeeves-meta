@@ -3,8 +3,8 @@
  * 283): Tier 2 change detection first (fully fresh and rejected metas,
  * stalest first, up to `tier2ScanLimit`, stopping at the first hit), then
  * Tier 1 over every owed meta, metas whose last sequence failed ranked
- * last. A deadline ends Tier 2 early with the Tier 1 answer; a dry run
- * persists nothing. Used by `/preview`, `POST /synthesize` and, from task
+ * last. A deadline ends Tier 2 early with the Tier 1 answer, as does a
+ * Tier 2 failure; a dry run persists nothing. Used by `/preview`, `POST /synthesize` and, from task
  * 41, the scheduler's tick.
  *
  * @module scheduler/selectNext
@@ -18,7 +18,12 @@ import {
   rankPhaseCandidates,
   resolvePhaseState,
 } from '../phaseState/index.js';
-import { scanTier2, type Tier2Deps, type Tier2Options } from './tier2.js';
+import {
+  scanTier2,
+  type Tier2Deps,
+  type Tier2Options,
+  type Tier2Result,
+} from './tier2.js';
 
 /** What a selection found. */
 export interface Selection {
@@ -45,7 +50,15 @@ export async function selectNext(
 ): Promise<Selection> {
   const { config } = deps;
   let candidates = buildPhaseCandidates(entries, config.architectEvery);
-  const tier2 = await scanTier2(candidates, deps, options);
+  const tier2 = await scanTier2(candidates, deps, options).catch(
+    (err: unknown): Tier2Result => {
+      // Tier 1 stands on its own: a failed scan (the watcher down, a meta
+      // unreadable) costs the hit, not the answer. It may have written
+      // before failing, so the caller refreshes its list.
+      deps.logger.warn({ err }, 'Tier 2 failed; selecting from Tier 1');
+      return { hit: null, hitMeta: null, wrote: true, timedOut: false };
+    },
+  );
   const { hit, hitMeta } = tier2;
   if (hit && hitMeta) {
     // Tier 1 sees the hit as detected, persisted or not.
