@@ -104,6 +104,8 @@ export function createPreviewHandlers(
 ): Pick<MetaHandlers, 'preview'> {
   return {
     preview: async ({ query }) => {
+      // The time bound counts from the request's start (Decision 259).
+      const deadline = Date.now() + SELECTION_BUDGET_MS;
       const { config, watcher, cache, logger } = deps;
 
       let result;
@@ -122,7 +124,7 @@ export function createPreviewHandlers(
         const { winner } = await selectNext(
           result.entries,
           { config, watcher, logger },
-          { dryRun: true, deadline: Date.now() + SELECTION_BUDGET_MS },
+          { dryRun: true, deadline },
         );
         if (!winner) {
           return {

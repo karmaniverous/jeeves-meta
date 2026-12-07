@@ -84,6 +84,8 @@ export function createSynthesizeHandlers(
 ): Pick<MetaHandlers, 'synthesize'> {
   return {
     synthesize: async ({ body }) => {
+      // The time bound counts from the request's start (Decision 275(a)).
+      const deadline = Date.now() + SELECTION_BUDGET_MS;
       const { config, watcher, queue, cache, logger } = deps;
 
       if (body.path) {
@@ -140,7 +142,7 @@ export function createSynthesizeHandlers(
       const { winner, wrote } = await selectNext(
         result.entries,
         { config, watcher, logger },
-        { deadline: Date.now() + SELECTION_BUDGET_MS },
+        { deadline },
       );
       if (wrote) cache.invalidate();
       if (!winner) {
