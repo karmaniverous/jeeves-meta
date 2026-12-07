@@ -39,7 +39,7 @@
     "node": ">=24.22.2"
   },
   "dependencies": {
-    "@karmaniverous/jeeves": "0.11.1",
+    "@karmaniverous/jeeves": "^0.13.0",
     "@karmaniverous/jeeves-meta-core": "^0.4.1"
   },
   "devDependencies": {
@@ -75,6 +75,9 @@
       "releaseNotes": "npx git-cliff --tag sdk/${version} --unreleased --strip header"
     },
     "hooks": {
+      "before:init": [
+        "node ../../scripts/check-core-range.mjs"
+      ],
       "after:init": [
         "npm run lint",
         "npm run typecheck",

@@ -67,3 +67,82 @@ describe('skills/jeeves-meta/SKILL.md', () => {
     ).toBeLessThanOrEqual(MAX_DESCRIPTION_CHARS);
   });
 });
+
+describe('skills/jeeves-meta/SKILL.md content', () => {
+  const content = readFileSync('skills/jeeves-meta/SKILL.md', 'utf-8');
+
+  /** The text of a section (`###` by default), up to the next heading. */
+  const section = (title: string, heading = '###'): string => {
+    const marker = `${heading} ${title}\n`;
+    const start = content.indexOf(marker);
+    expect(start).toBeGreaterThanOrEqual(0);
+    const rest = content.slice(start + marker.length);
+    const end = rest.search(/^#{2,3} /m);
+    return end === -1 ? rest : rest.slice(0, end);
+  };
+
+  it('gives the report-channel exclusion and its procedure (#241)', () => {
+    const progress = section('Progress Reporting');
+    for (const required of [
+      "**Synthesis must be disabled for the report channel's archive.**",
+      'Use a **dedicated report channel**',
+      '`meta_list` with `pathPrefix`',
+      'Disable every meta it returns: `meta_update` with each path and `updates: { _disabled: true }`',
+      '`_disabled` applies to one meta, not to the metas below it.',
+      "create one and disable it at once: `meta_seed` with the channel's archive directory",
+      "A directory with its own meta, even a disabled one, is left out of every parent meta's scope",
+    ]) {
+      expect(progress).toContain(required);
+    }
+    expect(progress).toMatch(
+      /no `autoSeed` rule.*seeds directories inside the channel's archive/,
+    );
+    expect(content).toMatch(
+      /^\| `reportTarget` \|.*Disable synthesis of this channel's archive \(see Progress Reporting\) \|$/m,
+    );
+  });
+
+  it('names API output phaseState; _phaseState only for the stored field', () => {
+    // The only places `_phaseState` may appear: where it names the field
+    // stored in meta.json, or the raw value at `meta._phaseState`.
+    const storedField = [
+      '**Phase-state machine (`_phaseState`):**',
+      '**phase-state machine** (`_phaseState`)',
+      'Legacy metas without `_phaseState`',
+      '`_phaseState` is the field stored in `meta.json`.',
+    ];
+    // `meta._phaseState` (the raw value in a `meta_detail` response) only
+    // where Key Concepts and `meta_detail` describe that response.
+    const rawValueSections = [
+      section('Key Concepts', '##'),
+      section('meta_detail'),
+    ];
+    const rest = storedField.reduce(
+      (text, phrase) => text.replaceAll(phrase, ''),
+      rawValueSections.reduce(
+        (text, part) =>
+          text.replace(part, part.replaceAll('`meta._phaseState`', '')),
+        content,
+      ),
+    );
+    const misnamed = rest
+      .split('\n')
+      .filter((line) => line.includes('_phaseState'));
+    expect(misnamed).toEqual([]);
+    expect(section('Key Concepts', '##')).toContain(
+      'report the effective state as a top-level `phaseState`',
+    );
+    for (const tool of ['meta_list', 'meta_detail', 'meta_preview']) {
+      expect(section(tool)).toContain('`phaseState`');
+    }
+  });
+
+  it('documents rule re-registration and plugin isolation (#223)', () => {
+    expect(section('Meta Discovery')).toMatch(
+      /`watcherHealthIntervalMs`.*registers the rules again/,
+    );
+    expect(content).toContain(
+      "**Plugin isolation.** The plugin talks only to the meta service's HTTP API (and to the OpenClaw gateway that hosts it). The service owns the watcher client: the plugin never calls the watcher",
+    );
+  });
+});
