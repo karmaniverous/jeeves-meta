@@ -20,7 +20,8 @@ export interface RelatedMeta {
   content: string | undefined;
   /**
    * When its `_content` last changed: its latest archive's `_archivedAt`,
-   * else its `_generatedAt` (Decision 284(a)). Undefined when unknown.
+   * else its `_generatedAt` (Decision 284(a)). Read only on request
+   * ({@link ReadRelatedOptions}); undefined otherwise or when unknown.
    */
   changedAt: string | undefined;
   /** Its `_generatedAt`. Undefined when unknown. */
@@ -57,10 +58,20 @@ async function readMeta(metaPath: string): Promise<MetaJson | undefined> {
   }
 }
 
+/** Options for {@link readRelatedMetas}. */
+export interface ReadRelatedOptions {
+  /**
+   * Date each related meta by its latest archive (`changedAt`). Only a
+   * pre-0.21 builder baseline needs it, so the archive is read only then.
+   */
+  changedAt?: boolean;
+}
+
 /** Read one related meta by its owner and `.meta` paths. */
 async function readRelatedMeta(
   ownerPath: string,
   metaPath: string,
+  withChangedAt: boolean,
 ): Promise<RelatedMeta> {
   const meta = await readMeta(metaPath);
   if (!meta) {
@@ -71,18 +82,23 @@ async function readRelatedMeta(
       generatedAt: undefined,
     };
   }
-  let archivedAt: string | undefined;
-  try {
-    archivedAt = (await readLatestArchive(metaPath))?._archivedAt;
-  } catch {
-    archivedAt = undefined;
-  }
   return {
     path: ownerPath,
     content: meta._content,
-    changedAt: archivedAt ?? meta._generatedAt,
+    changedAt: withChangedAt
+      ? ((await latestArchivedAt(metaPath)) ?? meta._generatedAt)
+      : undefined,
     generatedAt: meta._generatedAt,
   };
+}
+
+/** The latest archive's `_archivedAt`, or undefined if none is readable. */
+async function latestArchivedAt(metaPath: string): Promise<string | undefined> {
+  try {
+    return (await readLatestArchive(metaPath))?._archivedAt;
+  } catch {
+    return undefined;
+  }
 }
 
 /**
@@ -90,19 +106,24 @@ async function readRelatedMeta(
  *
  * @param meta - The meta.json content.
  * @param node - The meta's node (its children come from the tree).
- * @returns Each child's and cross-ref's content and change time.
+ * @param options - Whether to read each one's change time.
+ * @returns Each child's and cross-ref's content (and change time).
  */
 export async function readRelatedMetas(
   meta: MetaJson,
   node: MetaNode,
+  options: ReadRelatedOptions = {},
 ): Promise<RelatedMetas> {
+  const withChangedAt = options.changedAt ?? false;
   const [children, crossRefs] = await Promise.all([
     Promise.all(
-      node.children.map((c) => readRelatedMeta(c.ownerPath, c.metaPath)),
+      node.children.map((c) =>
+        readRelatedMeta(c.ownerPath, c.metaPath, withChangedAt),
+      ),
     ),
     Promise.all(
       crossRefOwnerPaths(meta, node).map((p) =>
-        readRelatedMeta(p, join(p, '.meta')),
+        readRelatedMeta(p, join(p, '.meta'), withChangedAt),
       ),
     ),
   ]);

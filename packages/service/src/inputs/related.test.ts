@@ -64,6 +64,7 @@ describe('readRelatedMetas', () => {
     const result = await readRelatedMetas(
       { _crossRefs: [xref, xref, parent.ownerPath] },
       parent,
+      { changedAt: true },
     );
 
     expect(result).toEqual({
@@ -97,9 +98,26 @@ describe('readRelatedMetas', () => {
     const result = await readRelatedMetas(
       {},
       node(join(dir, 'p'), [node(owner)]),
+      {
+        changedAt: true,
+      },
     );
 
     expect(result.children[0].changedAt).toBe('2026-12-04T00:00:00.000Z');
+  });
+
+  it('reads no change time unless asked', async () => {
+    const owner = join(dir, 'dated');
+    writeMeta(owner, {
+      _content: 'c',
+      _generatedAt: '2026-12-04T00:00:00.000Z',
+    });
+    const result = await readRelatedMetas(
+      {},
+      node(join(dir, 'p'), [node(owner)]),
+    );
+    expect(result.children[0].changedAt).toBeUndefined();
+    expect(result.children[0].generatedAt).toBe('2026-12-04T00:00:00.000Z');
   });
 
   it('reads a missing or unreadable meta as absent', async () => {

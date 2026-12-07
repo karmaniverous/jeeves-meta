@@ -15,6 +15,7 @@ import {
   hashCrossRefs,
   hashRelated,
   hashText,
+  isBuilt,
   latestTime,
   missingBaselines,
   readRelatedMetas,
@@ -65,7 +66,10 @@ export async function detectChanges(
   scopeFiles: string[],
   now: Date = new Date(),
 ): Promise<ChangeDetection> {
-  const related = await readRelatedMetas(meta, node);
+  // Change times are needed only for a pre-0.21 builder baseline.
+  const related = await readRelatedMetas(meta, node, {
+    changedAt: isBuilt(meta) && !meta._inputs?.builder,
+  });
   const baselines = missingBaselines(meta, related, now.toISOString());
   const records = baselines ?? meta._inputs ?? {};
   const observed = observeInputs(
