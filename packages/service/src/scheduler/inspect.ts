@@ -35,6 +35,8 @@ export interface Inspection {
   node: MetaNode;
   /** `meta.json` as read. */
   current: MetaJson;
+  /** Its scope files. */
+  scopeFiles: string[];
   /** What change detection found. */
   detection: ChangeDetection;
   /** The meta with the detection applied, in memory. */
@@ -61,6 +63,7 @@ export async function inspectMeta(
   return {
     node,
     current,
+    scopeFiles,
     detection,
     meta,
     rule: resolvePhaseState(meta, deps.config),

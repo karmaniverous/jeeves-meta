@@ -259,7 +259,7 @@ describe('GET /preview', () => {
     expect(body.architectReason).toContain('no cached builder');
   });
 
-  it('shows a failed builder as failed and owing the builder (0.20 behaviour, until task 20)', async () => {
+  it('forecasts a failed builder as retried, owing the builder (Decision 253)', async () => {
     const owner = join(previewRoot, 'failed-builder');
     const metaJsonPath = createTestMeta(owner, {
       _content: '# Synthesis',
@@ -283,6 +283,6 @@ describe('GET /preview', () => {
       phaseState: { builder: string };
     }>();
     expect(body.owedPhase).toBe('builder');
-    expect(body.phaseState.builder).toBe('failed');
+    expect(body.phaseState.builder).toBe('pending');
   });
 });
