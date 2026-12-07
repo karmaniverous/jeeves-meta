@@ -1,8 +1,9 @@
 /**
  * Tests that `/preview`'s architect reasons agree with its owed phase
  * (review of 0.21.0 Dev Plan task 20): a failed architect the rule
- * retries is named, and a lifted rejection is named only when no
- * architect input explains it.
+ * retries is named, a lifted rejection is named only when no architect
+ * input explains it, and an architect saved pending by an earlier change
+ * or a manual trigger is named as such.
  *
  * @module routes/preview.reasons.test
  */
