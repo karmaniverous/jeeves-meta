@@ -186,4 +186,20 @@ describe('orchestratePhase', () => {
       'Queued meta owes no phase, dropped',
     );
   });
+
+  it('settles a queued meta with an empty scope without spawning', async () => {
+    writeMeta({ _id: '33333333-3333-3333-3333-333333333333' });
+
+    const result = await orchestratePhase(config, executor, watcher, metaPath);
+
+    expect(result).toEqual({ executed: false, metaPath });
+    expect(spawn).not.toHaveBeenCalled();
+    const after = readMeta();
+    expect(after._phaseState).toEqual({
+      architect: 'fresh',
+      builder: 'fresh',
+      critic: 'fresh',
+    });
+    expect(after._generatedAt).toBeDefined();
+  });
 });

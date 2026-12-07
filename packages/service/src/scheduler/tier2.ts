@@ -95,7 +95,8 @@ export async function scanMeta(
   return {
     path: node.metaPath,
     phase: rule.owedPhase,
-    band: getPriorityBand(rule.phaseState) ?? 3,
+    // A meta that owes a phase has a band.
+    band: getPriorityBand(rule.phaseState)!,
   };
 }
 

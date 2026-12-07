@@ -85,6 +85,23 @@ describe('readRelatedMetas', () => {
     });
   });
 
+  it('falls back to _generatedAt when the latest archive is unreadable', async () => {
+    const owner = join(dir, 'bad-archive');
+    writeMeta(owner, {
+      _content: 'c',
+      _generatedAt: '2026-12-04T00:00:00.000Z',
+    });
+    mkdirSync(join(owner, '.meta', 'archive'), { recursive: true });
+    writeFileSync(join(owner, '.meta', 'archive', 'x.json'), '{ broken');
+
+    const result = await readRelatedMetas(
+      {},
+      node(join(dir, 'p'), [node(owner)]),
+    );
+
+    expect(result.children[0].changedAt).toBe('2026-12-04T00:00:00.000Z');
+  });
+
   it('reads a missing or unreadable meta as absent', async () => {
     const broken = join(dir, 'broken');
     mkdirSync(join(broken, '.meta'), { recursive: true });

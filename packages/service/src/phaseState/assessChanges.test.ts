@@ -190,6 +190,19 @@ describe('assessChanges on a rejected meta', () => {
     expect('_emptyBrief' in result.patch).toBe(true);
   });
 
+  it('marks a fresh builder and critic stale when it lifts', () => {
+    const builtRejected: MetaJson = {
+      ...rejected,
+      _phaseState: { architect: 'failed', builder: 'fresh', critic: 'fresh' },
+    };
+    const result = assess(builtRejected, { scopeEdited: true });
+    expect(result.phaseState).toEqual({
+      architect: 'pending',
+      builder: 'stale',
+      critic: 'stale',
+    });
+  });
+
   it('resets the count when an edit and a steer change come together', () => {
     const result = assessRejected({ scopeEdited: true, steer: 'new' });
     expect('_emptyBrief' in result.patch).toBe(true);
