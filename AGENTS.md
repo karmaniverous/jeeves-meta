@@ -4,7 +4,11 @@ Standing rules for any agent working in this repository.
 
 ## Authority
 
-- The jeeves-meta product spec is the authority for design. Its Next Version section, once locked, lists the tasks in order; do them one at a time on one branch with one PR.
+- The jeeves-meta product spec is the authority for design. Its Next Version section, once locked, lists the tasks in order and the PR each belongs to; do them one at a time, in that order.
+- For 0.21.0 the PRs are A, B, C1, C2, D and E (spec §4.1.5), in that order. Each has its own branch from an up-to-date `main` and is merged before the next one branches.
+- Two kinds of change fall outside that sequence:
+  - the release commits that move internal package ranges after each package's release (spec §4.1.6), committed and pushed before the next package is released;
+  - a fix PR for a failure found in the reference-host run (Release Sequence step 2), once the spec has a dev-plan row for it.
 - Never reverse an owner decision recorded in the spec. If one looks wrong, stop and report.
 
 ## Commits
