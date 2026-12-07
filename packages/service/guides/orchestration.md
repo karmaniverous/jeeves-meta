@@ -54,10 +54,10 @@ Each meta carries `_phaseState: { architect, builder, critic }` where each value
 
 ### The Executor
 
-`GatewayExecutor` spawns each phase's session through the gateway, polls `sessions_history` and `sessions_list`, and collects the output file the session writes. A session is complete when `sessions_list` reports it `done`, `completed`, `timeout` or `killed`, or no longer lists it; a listed session with no `status` is still running (a yielded session reads that way).
+`GatewayExecutor` spawns each phase's session through the gateway, polls `sessions_list` until the session can be collected, then reads its `sessions_history` and collects the output file the session writes. A session is complete when `sessions_list` reports it `done`, `completed`, `timeout` or `killed`, or no longer lists it; a listed session with no `status` is still running (a yielded session reads that way).
 
 - **Output file present**: collected, with the session's `totalTokens` read at that moment. A session that reports no `totalTokens` records no token count: the phase's `_<phase>Tokens` keeps its last value.
-- **No file, last assistant message a `sessions_yield` call** (called directly or through the deferred-tool wrapper): the session is waiting for a sub-agent and writes its file after it resumes, so the executor keeps polling for the file until the safety valve (the gateway's run timeout plus 60 s, else 1 hour) ([#213](https://github.com/karmaniverous/jeeves-meta/issues/213)).
+- **No file, last assistant message a `sessions_yield` call** (called directly or through the deferred-tool wrapper): the session is waiting for a sub-agent and writes its file after it resumes, so the executor keeps polling for the file until the safety valve (the gateway's run timeout plus 60 s, else 1 hour) ([#213](https://github.com/karmaniverous/jeeves-meta/issues/213)). This applies to a session that reads `done` or `completed`, or that has left the list; a `killed` session never resumes, so it is not waited for.
 - **No file, no yield**: a short grace for the file (`stagingRetries` × `stagingRetryDelayMs`), then the last assistant text, else `NO_OUTPUT`.
 
 ### Lock Staging ("Never Write Worse")

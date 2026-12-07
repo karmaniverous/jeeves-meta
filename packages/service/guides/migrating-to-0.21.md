@@ -54,7 +54,7 @@ A phase session that ends with no output file and no assistant text now fails wi
 
 ## The executor waits for a yielded session
 
-A session whose last assistant message calls `sessions_yield` is waiting for a sub-agent and writes its output after it resumes. The executor now keeps polling for the output file until its safety valve (the gateway's run timeout plus 60 s, else 1 hour) instead of reading the session early ([#213](https://github.com/karmaniverous/jeeves-meta/issues/213)). A session that reports no token count (a yielded one may not) leaves the phase's `_<phase>Tokens` and its average unchanged.
+A session whose last assistant message calls `sessions_yield` is waiting for a sub-agent and writes its output after it resumes. The executor now keeps polling for the output file until its safety valve (the gateway's run timeout plus 60 s, else 1 hour) instead of reading the session early ([#213](https://github.com/karmaniverous/jeeves-meta/issues/213)). A session the gateway killed is not waited for. A session that reports no token count (a yielded one may not) leaves the phase's `_<phase>Tokens` and its average unchanged.
 
 When builder output fails to parse, the service logs at `warn` the first 500 characters of the raw output and whether the session called `sessions_spawn` or `sessions_yield`.
 

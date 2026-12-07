@@ -201,7 +201,10 @@ describe('the yield-aware wait', () => {
   });
 
   it('does not wait for a killed session (Decision 292(a))', async () => {
+    // A file that appears later would be collected if the executor waited.
     const gateway = installFakeGateway({
+      output: 'late',
+      writeOnPoll: 2,
       session: () => ({ status: 'killed' }),
       history: () => yieldedHistory(),
     });
