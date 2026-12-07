@@ -2,7 +2,8 @@
  * The 0.21.0 departures from the 0.19.0 replay baseline, as of PR C1
  * (0.21.0 Dev Plan task 23; Decisions 270, 289, 293): #247's 404, the
  * `errorCode` of `GET /metas` items, the `inputStatus` fields of
- * `/preview`, and the owed-phase rule's changes. Any other 0.21.0 departure fails here until
+ * `/preview`, the owed-phase rule's changes, and the ranking's (failed
+ * metas last, ties by path). Any other 0.21.0 departure fails here until
  * this list names it.
  *
  * @module api/departures021.test
@@ -60,6 +61,13 @@ describe('0.21.0 departures (PR C1)', () => {
     });
   });
 
+  it('lists the ranking change on the automatic layer only (283, 294)', () => {
+    expect(bodyChanges('ranking')).toEqual({
+      'queue empty': ['automatic'],
+      'queue pending and current': ['automatic'],
+    });
+  });
+
   it('lists the owed-phase changes of Decisions 289 and 293 only', () => {
     expect(bodyChanges('owed-phase')).toEqual({
       status: ['health.nextPhase'],
@@ -93,7 +101,12 @@ describe('0.21.0 departures (PR C1)', () => {
     for (const [, d] of Object.entries(WIRE_DEPARTURES)) {
       if (d?.item !== 'body') continue;
       for (const key of Object.keys(d.changed ?? {}))
-        expect(['owed-phase', 'error-code', 'input-status']).toContain(key);
+        expect([
+          'owed-phase',
+          'error-code',
+          'input-status',
+          'ranking',
+        ]).toContain(key);
     }
   });
 });

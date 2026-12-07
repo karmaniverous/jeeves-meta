@@ -122,7 +122,10 @@ describe('approved departures', () => {
       expect(JSON.stringify(parsed)).toBe(now.body);
       const nowBody = JSON.parse(now.body) as Record<string, unknown>;
       const wasBody = JSON.parse(was.body) as Record<string, unknown>;
-      const listed = Object.values(departure.changed ?? {}).flat();
+      // A path listed under several items is checked once.
+      const listed = [
+        ...new Set(Object.values(departure.changed ?? {}).flat()),
+      ];
       expect(listed.length).toBeGreaterThan(0);
       for (const pattern of listed) {
         const paths = expand(nowBody, pattern);

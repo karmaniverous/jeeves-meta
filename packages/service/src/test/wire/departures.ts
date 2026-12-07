@@ -35,8 +35,13 @@ export type DepartureItem =
  *   284(b), 289).
  * - `error-code`: `GET /metas` items' `errorCode` (Decision 234).
  * - `input-status`: `/preview`'s `inputStatus` fields (Decision 259).
+ * - `ranking`: the order of owed metas: failed metas last (Decision
+ *   283(a)), then a staleness tie broken by meta path (#264, Decision 294).
+ *
+ * A path may be listed under more than one item when several changed it.
  */
-export type BodyChange = 'owed-phase' | 'error-code' | 'input-status';
+export type BodyChange =
+  'owed-phase' | 'error-code' | 'input-status' | 'ranking';
 
 /** One approved departure. */
 export interface WireDeparture {
@@ -174,9 +179,14 @@ export const WIRE_DEPARTURES: Readonly<Partial<Record<string, WireDeparture>>> =
     status: body(`nextPhase: ${retriedBuilder}`, {
       'owed-phase': ['health.nextPhase'],
     }),
-    'queue empty': body(retriedBuilder, { 'owed-phase': ['automatic'] }),
+    // ...and the automatic layer is ranked failed-last, ties by path.
+    'queue empty': body(retriedBuilder, {
+      'owed-phase': ['automatic'],
+      ranking: ['automatic'],
+    }),
     'queue pending and current': body(retriedBuilder, {
       'owed-phase': ['automatic'],
+      ranking: ['automatic'],
     }),
     // GET /metas items gain errorCode (Decision 234); alpha-error's owed
     // phase follows the rule there too (Decisions 258, 293).
