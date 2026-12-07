@@ -101,4 +101,21 @@ describe('/preview architect reasons', () => {
       architectReason: 'steer changed',
     });
   });
+
+  it('names an architect left pending by an earlier change', async () => {
+    const body = await preview({
+      _builder: 'an earlier brief',
+      _generatedAt: T,
+      _structureHash: EMPTY,
+      // Saved as pending by Tier 2 or a manual trigger; never failed.
+      _phaseState: { architect: 'pending', builder: 'stale', critic: 'stale' },
+      _inputs: architectRecord,
+    });
+    expect(body).toMatchObject({
+      owedPhase: 'architect',
+      architectWillRun: true,
+      architectReason: 'invalidated earlier, not yet run',
+      architectInvalidators: ['pending'],
+    });
+  });
 });

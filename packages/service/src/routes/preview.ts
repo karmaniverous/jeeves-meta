@@ -14,7 +14,7 @@ import { findNode, getDeltaFiles } from '../discovery/index.js';
 import type { MetaNode } from '../discovery/types.js';
 import { normalizePath } from '../normalizePath.js';
 import { deltaSince } from '../orchestrator/relatedDelta.js';
-import { getPriorityBand } from '../phaseState/index.js';
+import { derivePhaseState, getPriorityBand } from '../phaseState/index.js';
 import { inputStatusOf } from '../phaseState/inputStatus.js';
 import { inspectMeta } from '../scheduler/inspect.js';
 import { selectNext } from '../scheduler/selectNext.js';
@@ -30,6 +30,7 @@ const REASONS: ReadonlyArray<readonly [string, string]> = [
   ['architectEvery', 'periodic refresh'],
   ['rejectionLifted', 'rejection lifted'],
   ['failedRetry', 'retrying a failed architect'],
+  ['pending', 'invalidated earlier, not yet run'],
 ];
 
 /**
@@ -51,10 +52,15 @@ async function forecast(node: MetaNode, deps: RouteDeps) {
   ];
   // An owed architect with no architect input changed is a lifted
   // rejection (an edit, a child or cross-ref change: builder inputs,
-  // Decision 277) or the rule's retry of a failed architect.
+  // Decision 277), the rule's retry of a failed architect, or one saved
+  // pending by an earlier change (Tier 2, a manual trigger).
   if (rule.owedPhase === 'architect' && architectInvalidators.length === 0) {
     architectInvalidators.push(
-      detection.lifted ? 'rejectionLifted' : 'failedRetry',
+      detection.lifted
+        ? 'rejectionLifted'
+        : derivePhaseState(current).architect === 'failed'
+          ? 'failedRetry'
+          : 'pending',
     );
   }
   // Counted from the builder's last start (Decision 271), baseline included.
