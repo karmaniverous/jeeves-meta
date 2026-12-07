@@ -216,8 +216,9 @@ export class GatewayExecutor implements MetaExecutor {
       if (output !== undefined) return { output, tokens, sessionKey };
 
       // A yielded session writes its file after it resumes: keep polling
-      // for it until the safety valve (#213; Decisions 228, 292).
-      if (isYielded(messages)) return undefined;
+      // for it until the safety valve (#213; Decisions 228, 292). A killed
+      // one never resumes.
+      if (!info.killed && isYielded(messages)) return undefined;
 
       return await this.collectLate(spawned, messages, tokens);
     } catch (err) {

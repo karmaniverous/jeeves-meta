@@ -33,6 +33,8 @@ export interface SessionInfo {
   completed: boolean;
   /** The gateway reported a timeout. */
   timedOut: boolean;
+  /** The gateway killed the session: it will write nothing more. */
+  killed?: boolean;
 }
 
 /** `sessions_list` statuses that end a session. */
@@ -120,6 +122,7 @@ export class GatewayClient {
         tokens: match.totalTokens,
         completed: match.status !== undefined && ENDED.has(match.status),
         timedOut: match.status === 'timeout',
+        killed: match.status === 'killed',
       };
     } catch {
       return { completed: false, timedOut: false };

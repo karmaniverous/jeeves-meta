@@ -154,6 +154,17 @@ describe('the yield-aware wait', () => {
     );
   });
 
+  it('does not wait for a killed session (Decision 292(a))', async () => {
+    const gateway = installFakeGateway({
+      session: () => ({ status: 'killed' }),
+      history: () => yieldedHistory(),
+    });
+    await expect(executor.spawn('task')).rejects.toBeInstanceOf(
+      SpawnNoOutputError,
+    );
+    expect(gateway.polls()).toBe(1);
+  });
+
   it('does not wait once the session resumed past its yield', async () => {
     const gateway = installFakeGateway({
       session: () => ({ status: 'done', totalTokens: 5 }),

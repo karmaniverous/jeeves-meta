@@ -60,7 +60,7 @@ describe('GatewayClient.sessionInfo', () => {
     [
       'killed',
       [{ key: 'k', status: 'killed' }],
-      { completed: true, timedOut: false },
+      { completed: true, timedOut: false, killed: true },
     ],
     [
       'timed out',
