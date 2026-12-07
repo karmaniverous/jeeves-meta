@@ -55,6 +55,7 @@ export async function runBuilder(
   const ctx = await buildContextPackage(node, currentMeta, watcher, logger, {
     related,
     previousBuildAt: options.previousBuildAt,
+    defaultSteer: config.defaultSteer,
   });
   // Each build records what it ran with (Decision 278).
   const inputs: Partial<MetaJson> = {
