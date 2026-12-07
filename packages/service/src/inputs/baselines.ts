@@ -17,6 +17,7 @@ import type {
 } from '../schema/index.js';
 import { EMPTY_HASH, hashCrossRefs, hashText } from './hash.js';
 import type { RelatedMeta, RelatedMetas } from './related.js';
+import { ownSteer } from './steer.js';
 
 /**
  * Whether a meta has been built: it has `_content` (Decision 282(b)).
@@ -63,7 +64,7 @@ function architectBaseline(
   now: string,
 ): ArchitectInputs {
   return {
-    steer: hashText(meta._steer),
+    steer: hashText(ownSteer(meta)),
     crossRefs: hashCrossRefs(meta._crossRefs),
     attemptedAt: meta._generatedAt ?? now,
     childContent: hashRelated(related.children),

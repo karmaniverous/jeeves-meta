@@ -72,6 +72,13 @@ describe('missingBaselines', () => {
     );
   });
 
+  it('hashes a blank own _steer as no steer', () => {
+    const meta: MetaJson = { ...preBuilt, _steer: ' ' };
+    expect(missingBaselines(meta, related, NOW)?.architect?.steer).toBe(
+      EMPTY_HASH,
+    );
+  });
+
   it('gives a pre-0.21 meta with a _builder but no _content only the architect baseline', () => {
     const meta: MetaJson = { ...preBuilt, _content: undefined };
     const inputs = missingBaselines(meta, related, NOW);
