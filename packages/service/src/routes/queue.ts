@@ -19,9 +19,9 @@ import { releaseLock, resolveMetaDir } from '../lock.js';
 import {
   buildPhaseCandidates,
   derivePhaseState,
-  getOwedPhase,
   phaseFailed,
   rankPhaseCandidates,
+  resolvePhaseState,
 } from '../phaseState/index.js';
 import { readMetaJson } from '../readMetaJson.js';
 import type { RouteDeps } from './index.js';
@@ -47,10 +47,11 @@ export function createQueueHandlers(
         try {
           const metaDir = resolveMetaDir(entry.path);
           const meta = await readMetaJson(metaDir);
-          const ps = derivePhaseState(meta);
+          // Same rule as selection and execution (#249).
+          const { owedPhase } = resolvePhaseState(meta, deps.config);
           return {
             path: entry.path,
-            owedPhase: getOwedPhase(ps),
+            owedPhase,
             enqueuedAt: entry.enqueuedAt,
           };
         } catch {

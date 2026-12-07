@@ -127,7 +127,7 @@ Queue management: list pending items, clear the queue, or abort current synthesi
 
 - **Steering (`_steer`):** Human-written prompt in `meta.json` that guides synthesis focus. The only field humans typically write.
 - **Cross-references (`_crossRefs`):** Optional array of owner paths pointing to other metas. Referenced metas' `_content` is included as context for the architect and builder steps (not the critic). Enables organizational views that aggregate across source domains without requiring data co-location. Cycles are permitted (A refs B, B refs A). No transitive closure — if A needs C's content, declare the ref explicitly.
-- **Staleness:** Time since last synthesis. Deeper metas (leaves) update more often than rollup metas (parents). Cross-ref freshness does NOT affect the referencing meta's staleness — each meta synthesizes independently.
+- **Staleness:** Time since last synthesis. Deeper metas (leaves) update more often than rollup metas (parents). A change to a child's or cross-referenced meta's `_content`, or an edit to one of the meta's own files, re-runs its builder when change detection next scans it; each meta still synthesizes on its own turn, one per tick.
 - **Disabled (`_disabled`):** Set `_disabled: true` on a meta to exclude it from automatic staleness scheduling. The scheduler and auto-select both skip disabled metas. Manual triggers (`meta_trigger` with explicit path) still work. Use `meta_update` to toggle the flag.
 - **Three steps:** Architect crafts the task brief, Builder produces content, Critic evaluates quality. The feedback loop self-improves over cycles.
 - **Archives:** Each cycle creates a timestamped snapshot in `.meta/archive/`.
@@ -153,7 +153,7 @@ Key settings:
 | `depthWeight` | 0.5 | Exponent for depth-based scheduling (0 = pure staleness) |
 | `maxArchive` | 20 | Max archived snapshots per meta |
 | `maxLines` | 500 | Max lines for builder context |
-| `skipUnchanged` | true | Skip candidates with no changes since last synthesis |
+| `skipUnchanged` | true | `true`: a meta rebuilds only when its inputs change. `false`: every built meta's builder re-runs each time Tier 2 scans it, even with no change, so backoff never engages |
 | `thinking` | `low` | Thinking level for spawned LLM sessions |
 | `port` | 1938 | HTTP API listen port |
 | `schedule` | `*/30 * * * *` | Cron expression for automatic synthesis scheduling |
@@ -167,6 +167,7 @@ Key settings:
 | `workspaceDir` | OS tmpdir + `/jeeves-meta` | Directory for sub-agent output staging files |
 | `stagingRetries` | 10 | Max retries when staging file not yet visible after session completion (min 0) |
 | `stagingRetryDelayMs` | 250 | Delay between staging file retry attempts in ms (min 0) |
+| `defaultSteer` | (optional) | Steering prompt for every meta without its own `_steer`. Hot-reloadable; changing it re-runs the architect of each meta it applies to, one meta per tick |
 | `previewDeltaFilesCap` | 50 | Max delta files included in `/preview` response; excess sets `deltaFilesTruncated: true` (min 1) |
 | `logging.level` | `info` | Log level (trace/debug/info/warn/error) |
 | `logging.file` | (optional) | Log file path |

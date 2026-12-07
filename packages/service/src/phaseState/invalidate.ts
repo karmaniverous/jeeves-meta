@@ -1,27 +1,34 @@
 /**
- * Per-tick invalidation pass.
- *
- * Computes architect-invalidating and builder-invalidating inputs for a meta,
- * then applies the cascade to update _phaseState.
+ * `computeInvalidation`: the shape `/preview`, `POST /synthesize` and the
+ * scheduler's Tier 2 have used since 0.15, kept as a thin wrapper over the
+ * two computations of Decision 253 (change detection, then the owed-phase
+ * rule) until the routes call them directly (0.21.0 Dev Plan task 22).
  *
  * @module phaseState/invalidate
  */
 
-import { readLatestArchive } from '../archive/index.js';
 import type { MetaNode } from '../discovery/types.js';
 import {
   getDefaultArchitectPrompt,
   getDefaultCriticPrompt,
 } from '../prompts/index.js';
-import { hasSteerChanged } from '../scheduling/staleness.js';
-import type { MetaConfig, MetaJson, PhaseState } from '../schema/index.js';
-import { computeStructureHash } from '../structureHash.js';
-import { invalidateArchitect, invalidateBuilder } from './phaseTransitions.js';
+import type { ServiceConfig } from '../schema/config.js';
+import type { MetaJson, PhaseState } from '../schema/index.js';
+import type { ArchitectChange } from './assessChanges.js';
+import {
+  applyDetection,
+  type ChangeDetection,
+  detectChanges,
+} from './detectChanges.js';
+import { invalidateArchitect } from './phaseTransitions.js';
+import {
+  type PhaseRuleReason,
+  resolvePhaseState,
+} from './resolvePhaseState.js';
 
 /**
- * Check whether a persisted prompt snapshot mismatches the currently-resolved prompt.
- * Returns true when the snapshot exists and differs from the resolved prompt.
- * This is informational only — it does NOT trigger invalidation.
+ * Whether a persisted prompt snapshot differs from the current prompt.
+ * Informational only: a prompt change never invalidates (#163).
  */
 function isPromptStale(
   snapshot: string | undefined,
@@ -30,9 +37,23 @@ function isPromptStale(
   return snapshot !== undefined && snapshot !== resolved;
 }
 
+/**
+ * The detected phase state with the rule's Tier 1 invalidation applied, but
+ * not its auto-retry: what an actor saves, so a failed phase stays failed in
+ * `meta.json` and the rule retries it on every read (Decisions 253, 258).
+ */
+function withTier1(
+  detected: PhaseState,
+  reasons: PhaseRuleReason[],
+): PhaseState {
+  const owesArchitect =
+    reasons.length > 0 &&
+    (detected.architect === 'fresh' || detected.architect === 'stale');
+  return owesArchitect ? invalidateArchitect(detected) : detected;
+}
+
 /** Architect-level invalidation reasons. */
-export type ArchitectInvalidator =
-  'structureHash' | 'steer' | '_crossRefs' | 'firstRun' | 'architectEvery';
+export type ArchitectInvalidator = ArchitectChange | PhaseRuleReason;
 
 /** Informational input status for a meta (exposed in /preview). */
 export interface InputStatus {
@@ -46,123 +67,58 @@ export interface InputStatus {
 
 /** Result of computing invalidation for a single meta. */
 export interface InvalidationResult {
+  /**
+   * The detected phase state with Tier 1 applied: what an actor saves.
+   * A failed phase stays failed; `getOwedPhase` still names it.
+   */
   phaseState: PhaseState;
   architectInvalidators: ArchitectInvalidator[];
   inputStatus: InputStatus;
+  /** The full detection, for callers that persist it. */
+  detection: ChangeDetection;
 }
 
 /**
- * Compute invalidation inputs and apply cascade for a single meta.
+ * Detect changes for one meta, then apply the owed-phase rule.
  *
- * @param meta - Current meta.json content with existing _phaseState.
- * @param scopeFiles - Sorted file list from scope.
- * @param config - MetaConfig for architectEvery.
- * @param node - MetaNode for archive access.
- * @param crossRefMetas - Map of cross-ref owner paths to their current _content.
- * @param archiveCrossRefContent - Map of cross-ref owner paths to their archived _content.
- * @returns Updated phase state and invalidation details.
+ * Detection compares the meta's inputs with `_inputs` (what each phase last
+ * ran with), not with its latest archive (Decision 231). Own-file edits are
+ * found by an mtime check on the meta's own scope files (Decision 238).
+ * Nothing is persisted here.
+ *
+ * @param meta - Current meta.json content.
+ * @param scopeFiles - Its scope files.
+ * @param config - Service config.
+ * @param node - Its node.
+ * @returns The phase state, the architect invalidators and the input status.
  */
 export async function computeInvalidation(
   meta: MetaJson,
   scopeFiles: string[],
-  config: MetaConfig,
+  config: Pick<
+    ServiceConfig,
+    'architectEvery' | 'skipUnchanged' | 'defaultSteer'
+  >,
   node: MetaNode,
-  crossRefMetas?: Map<string, string | undefined>,
-  archiveCrossRefContent?: Map<string, string | undefined>,
 ): Promise<InvalidationResult> {
-  let phaseState = meta._phaseState ?? {
-    architect: 'fresh',
-    builder: 'fresh',
-    critic: 'fresh',
-  };
-
-  // ── Architect-level inputs ──
-  const structureHash = computeStructureHash(scopeFiles);
-  const structureChanged = structureHash !== meta._structureHash;
-
-  const latestArchive = await readLatestArchive(node.metaPath);
-  const steerChanged = hasSteerChanged(
-    meta._steer,
-    latestArchive?._steer,
-    Boolean(latestArchive),
-  );
-
-  // Prompt staleness detection: compare persisted prompt snapshots against
-  // currently-resolved prompts.  This is INFORMATIONAL ONLY — reported via
-  // inputStatus so /preview can surface it, but it must NEVER feed into
-  // the invalidation cascade.  When a meta naturally reaches architectEvery
-  // through real builder cycles, architect runs with the current prompt and
-  // the snapshot updates.  Coupling prompt changes to invalidation causes a
-  // corpus-wide synthesis storm (see #163).
-  const architectChanged = isPromptStale(
-    meta._architect,
-    getDefaultArchitectPrompt(),
-  );
-  const criticChanged = isPromptStale(meta._critic, getDefaultCriticPrompt());
-  const effectiveSynthesisCount = meta._synthesisCount ?? 0;
-
-  // _crossRefs declaration change
-  const currentRefs = (meta._crossRefs ?? []).slice().sort().join(',');
-  const archiveRefs = (latestArchive?._crossRefs ?? [])
-    .slice()
-    .sort()
-    .join(',');
-  const crossRefsDeclChanged = latestArchive
-    ? currentRefs !== archiveRefs
-    : currentRefs.length > 0;
-
-  const architectInvalidators: ArchitectInvalidator[] = [];
-  if (structureChanged) {
-    if (meta._state !== undefined) {
-      // Progressive entity: new files → builder only (cursor handles incremental)
-      phaseState = invalidateBuilder(phaseState);
-    } else {
-      architectInvalidators.push('structureHash');
-    }
-  }
-  if (steerChanged) architectInvalidators.push('steer');
-  if (crossRefsDeclChanged) architectInvalidators.push('_crossRefs');
-  if (effectiveSynthesisCount >= config.architectEvery) {
-    architectInvalidators.push('architectEvery');
-  }
-
-  if (!meta._builder) architectInvalidators.push('firstRun');
-
-  if (architectInvalidators.length > 0) {
-    phaseState = invalidateArchitect(phaseState);
-  }
-
-  // ── Builder-level inputs ──
-
-  // Cross-ref _content change (builder-invalidating)
-  let crossRefContentChanged = false;
-  if (crossRefMetas && archiveCrossRefContent) {
-    for (const [refPath, currentContent] of crossRefMetas) {
-      const archivedContent = archiveCrossRefContent.get(refPath);
-      if (currentContent !== archivedContent) {
-        crossRefContentChanged = true;
-        break;
-      }
-    }
-  }
-
-  // Builder invalidation: scope mtime advances OR cross-ref content changes
-  // Scope mtime is already captured by the staleness detection in the caller;
-  // here we apply cross-ref content change cascade.
-  if (crossRefContentChanged && architectInvalidators.length === 0) {
-    phaseState = invalidateBuilder(phaseState);
-  }
-
+  const detection = await detectChanges(meta, node, config, scopeFiles);
+  const rule = resolvePhaseState(applyDetection(meta, detection), config);
+  const changes = detection.architectChanges;
   return {
-    phaseState,
-    architectInvalidators,
+    phaseState: withTier1(detection.phaseState, rule.reasons),
+    architectInvalidators: [...changes, ...rule.reasons],
     inputStatus: {
-      structureHash,
-      steerChanged,
-      architectChanged,
-      criticChanged,
-      crossRefsDeclChanged,
-      crossRefContentChanged,
+      structureHash: detection.structureHash,
+      steerChanged: changes.includes('steer'),
+      architectChanged: isPromptStale(
+        meta._architect,
+        getDefaultArchitectPrompt(),
+      ),
+      criticChanged: isPromptStale(meta._critic, getDefaultCriticPrompt()),
+      crossRefsDeclChanged: changes.includes('_crossRefs'),
+      crossRefContentChanged:
+        detection.builderChanges.includes('crossRefContent'),
     },
+    detection,
   };
 }

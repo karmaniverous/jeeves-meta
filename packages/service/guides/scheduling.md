@@ -38,12 +38,14 @@ Each tick:
 1. **Auto-seed** — if `autoSeed` rules are configured, walk for matching directories via the watcher and seed any that lack a `.meta/` directory
 2. Discover all metas via watcher `/walk` endpoint
 3. **Derive phase state** — reconstruct `_phaseState` for legacy metas without it
-4. **Auto-retry** — promote `failed` → `pending` for all failed phases
-5. **Tier 1 cheap invalidation** (no I/O) — for metas with persisted `_phaseState`, check `_synthesisCount >= architectEvery` and bump architect to `pending` if needed
+4. **Auto-retry** — promote `failed` → `pending` for all failed phases, except a _rejected_ meta's architect (`_error.code` `EMPTY_BRIEF_REJECTED`): a rejected meta owes no phase
+5. **Tier 1 cheap invalidation** (no I/O) — a meta with no `_builder`, or one that holds only whitespace, owes the architect whatever its phase state (reason `firstRun`); a meta with persisted `_phaseState` whose phases are all `fresh` and whose `_synthesisCount >= architectEvery` owes the architect (reason `architectEvery`). This is computed, not persisted: when the queued meta runs, its owed phase is resolved from `meta.json` by the same rule, so the phase the scheduler selected is the phase that runs
 6. **Select phase candidate** — pick the highest-priority owed phase (critic > builder > architect, staleness tiebreak)
-7. **Tier 2 deep invalidation** (with I/O) — for all-fresh metas (up to `tier2ScanLimit`, default 50), walk scope for structure hash changes and check steer/crossRefs changes against archive to detect invalidation
+7. **Tier 2 deep invalidation** (with I/O, `detectChanges`) — for fully fresh and rejected metas (stalest first, up to `tier2ScanLimit`, default 50, stopping at the first that owes a phase), compare each meta's inputs with what its phases last ran with (`_inputs`): the structure hash, the effective steer (`_steer`, else `defaultSteer`) and the `_crossRefs` declaration invalidate the architect; an edit to one of the meta's own scope files since its builder last started or its architect last attempted (whichever is later), or a change in a child's or cross-ref's `_content`, invalidates the builder. A meta with no `_inputs` record is compared with a baseline instead (its own `_steer`, its current inputs and `_generatedAt`), so the upgrade itself invalidates nothing, except a meta whose child or cross-ref changed after the meta was last built, which rebuilds once. Each scanned meta's findings are written to `meta.json`: the invalidated phase state, any missing baseline, and a lifted rejection (any of these changes lifts one; an edit or a child or cross-ref change keeps its empty-brief count, a steer, structure or `_crossRefs` change resets it). A meta that shows no change has its `_generatedAt` bumped, so it is scanned again only after the others
 8. Enqueue the selected phase (if no candidates, increase backoff and return)
 9. Check watcher uptime for restart detection → re-register virtual rules if needed
+
+Steps 3–5 are one rule (`resolvePhaseState`), which the queue processor and the `/queue` and `/status` routes also use.
 
 ## Disabled Metas
 
@@ -72,4 +74,5 @@ Key behaviors:
 - Duplicate paths in overrides are rejected
 - `POST /queue/clear` removes only override entries
 - Errors are logged but don't block subsequent items
+- A queued meta that owes no phase when it runs is dropped with a `warn` log (`Queued meta owes no phase, dropped`). Selection and execution resolve the owed phase by the same rule, so this signals a bug
 - Legacy `pending` and `state` fields remain for backward compatibility

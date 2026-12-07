@@ -18,7 +18,7 @@ The service reads a JSON config file specified via `--config` flag or `JEEVES_ME
 | `maxArchive` | integer | `20` | Maximum archive snapshots per meta (min 1) |
 | `maxLines` | integer | `500` | Max context lines in subprocess prompts (min 50) |
 | `thinking` | string | `"low"` | Thinking level for spawned sessions |
-| `skipUnchanged` | boolean | `true` | Skip candidates with no file changes |
+| `skipUnchanged` | boolean | `true` | `true`: a meta rebuilds only when its inputs change. `false`: every built meta's builder re-runs each time Tier 2 scans it, even with no change, so backoff never engages |
 | `metaProperty` | object | — (required) | Watcher metadata for live meta.json files. Avoid underscore-prefixed keys (e.g. `_meta`) — they may conflict with watcher reserved fields and break rendering. |
 | `metaArchiveProperty` | object | — (required) | Watcher metadata for archive snapshots. Same underscore-prefix caveat as `metaProperty`. |
 
@@ -42,6 +42,7 @@ The service reads a JSON config file specified via `--config` flag or `JEEVES_ME
 | `stagingRetries` | integer | `10` | Max retries when staging file is not yet visible after session completion (min 0) |
 | `stagingRetryDelayMs` | integer | `250` | Delay between staging file retry attempts in ms (min 0) |
 | `previewDeltaFilesCap` | integer | `50` | Maximum number of delta files included in `/preview` response (min 1) |
+| `defaultSteer` | string | — | Steering prompt for every meta without a `_steer` of its own. A meta's own `_steer` always wins; a blank value counts as unset. Hot-reloadable. Setting, changing or removing it re-runs the architect of each meta it applies to, one meta per tick, as change detection reaches them. |
 | `logging.level` | string | `"info"` | Log level (trace/debug/info/warn/error) |
 | `logging.file` | string | — | Log file path |
 
@@ -58,7 +59,7 @@ Each rule in the `autoSeed` array has the shape:
 
 ## Hot-Reload
 
-All config fields hot-reload without a service restart **except** these restart-required fields:
+All config fields hot-reload without a service restart, and removing an optional field (such as `defaultSteer`) unsets it, **except** these restart-required fields:
 
 - `port` — HTTP listen port
 - `watcherUrl` — watcher service URL

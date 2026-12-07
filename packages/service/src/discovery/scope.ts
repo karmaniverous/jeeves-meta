@@ -60,6 +60,21 @@ export function filterInScope(node: MetaNode, files: string[]): string[] {
   });
 }
 
+/**
+ * A meta's own scope files: its scope without the children's `meta.json`
+ * rollup inputs, so a child's bookkeeping writes are not edits (Decision 245).
+ *
+ * @param node - The meta node.
+ * @param scopeFiles - Its scope files ({@link filterInScope}).
+ * @returns The files the meta owns directly.
+ */
+export function ownScopeFiles(node: MetaNode, scopeFiles: string[]): string[] {
+  const childMetaJsons = new Set(
+    node.children.map((c) => c.metaPath + '/meta.json'),
+  );
+  return scopeFiles.filter((f) => !childMetaJsons.has(f));
+}
+
 /** Result of getScopeFiles. */
 interface ScopeFilesResult {
   /** Files directly owned by this meta (excluding child subtrees and own .meta/). */

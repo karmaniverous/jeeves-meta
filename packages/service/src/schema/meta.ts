@@ -15,6 +15,7 @@ import {
 import { z } from 'zod';
 
 import { metaErrorSchema } from './error.js';
+import { emptyBriefSchema, metaInputsSchema } from './inputs.js';
 
 // Re-export phase vocabulary so existing consumers are unaffected.
 export { type PhaseName, type PhaseState, phaseStateSchema };
@@ -135,6 +136,18 @@ export const metaJsonSchema = z
      * Persisted to survive ticks; derived on first load for back-compat.
      */
     _phaseState: phaseStateSchema.optional(),
+
+    /**
+     * What each phase last ran with (hashes and start times), compared by
+     * change detection. Engine-managed: PATCH rejects it.
+     */
+    _inputs: metaInputsSchema.optional(),
+
+    /**
+     * Consecutive empty architect briefs. Removed on a non-empty brief.
+     * Engine-managed.
+     */
+    _emptyBrief: emptyBriefSchema.optional(),
   })
   .loose();
 

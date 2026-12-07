@@ -19,73 +19,23 @@ import type { MinimalLogger } from '../logger/index.js';
 import { normalizePath } from '../normalizePath.js';
 import {
   buildPhaseCandidates,
-  derivePhaseState,
-  freshPhaseState,
-  getOwedPhase,
-  retryAllFailed,
+  resolvePhaseState,
   selectPhaseCandidate,
 } from '../phaseState/index.js';
 import type { ProgressEvent } from '../progress/index.js';
 import { readMetaJson } from '../readMetaJson.js';
 import { isStale } from '../scheduling/staleness.js';
-import type {
-  MetaConfig,
-  MetaJson,
-  PhaseName,
-  PhaseState,
-} from '../schema/index.js';
+import type { MetaJson, PhaseName, PhaseState } from '../schema/index.js';
 import { computeStructureHash } from '../structureHash.js';
+import { handleEmptyScope, isEmptyScope } from './emptyScope.js';
 import {
   persistPhaseState,
+  type PhaseConfig,
   type PhaseResult,
   runArchitect,
   runBuilder,
   runCritic,
 } from './runPhase.js';
-
-/**
- * Check whether a meta has an empty scope — no source files, no children,
- * no cross-refs, and no prior content. Matches §3.9 empty-scope criteria.
- */
-export function isEmptyScope(
-  scopeFiles: string[],
-  node: MetaNode,
-  meta: MetaJson,
-): boolean {
-  return (
-    scopeFiles.length === 0 &&
-    node.children.length === 0 &&
-    (!meta._crossRefs || meta._crossRefs.length === 0) &&
-    !meta._content
-  );
-}
-
-/**
- * Handle an empty-scope meta: set all phases fresh, bump _generatedAt.
- * Prevents perpetual staleness without wasting tokens on synthesis.
- */
-async function handleEmptyScope(
-  node: MetaNode,
-  currentMeta: MetaJson,
-  config: MetaConfig,
-  structureHash: string,
-  logger?: MinimalLogger,
-): Promise<void> {
-  await persistPhaseState(
-    {
-      metaPath: node.metaPath,
-      current: currentMeta,
-      config,
-      structureHash,
-    },
-    freshPhaseState(),
-    { _generatedAt: new Date().toISOString() },
-  );
-  logger?.info(
-    { path: node.ownerPath },
-    'Empty scope — set all phases fresh, bumped _generatedAt',
-  );
-}
 
 /** Phase runner dispatch map — avoids repeating the same switch/case. */
 const phaseRunners = {
@@ -121,7 +71,7 @@ export interface OrchestratePhaseResult {
  * and selects the best phase candidate corpus-wide.
  */
 export async function orchestratePhase(
-  config: MetaConfig,
+  config: PhaseConfig,
   executor: MetaExecutor,
   watcher: WatcherClient,
   targetPath?: string,
@@ -177,9 +127,7 @@ export async function orchestratePhase(
   try {
     // Re-read meta under lock for freshness
     const currentMeta = await readMetaJson(winner.node.metaPath);
-    const phaseState = retryAllFailed(derivePhaseState(currentMeta));
-
-    const owedPhase = getOwedPhase(phaseState);
+    const { phaseState, owedPhase } = resolvePhaseState(currentMeta, config);
     if (!owedPhase || phaseState[owedPhase] !== 'pending') {
       // Nothing to do (race: became fresh between selection and lock)
       return { executed: false };
@@ -249,7 +197,7 @@ export async function orchestratePhase(
  * Resolves the owed phase at execution time (not enqueue time).
  */
 async function orchestrateTargeted(
-  config: MetaConfig,
+  config: PhaseConfig,
   executor: MetaExecutor,
   watcher: WatcherClient,
   targetPath: string,
@@ -265,11 +213,15 @@ async function orchestrateTargeted(
 
   try {
     const currentMeta = await readMetaJson(normalizedTarget);
-    const phaseState = retryAllFailed(derivePhaseState(currentMeta));
-
-    const owedPhase = getOwedPhase(phaseState);
+    const { phaseState, owedPhase } = resolvePhaseState(currentMeta, config);
     if (!owedPhase) {
-      // Fully fresh — override is a no-op (silently dropped per spec)
+      // Enqueuers only queue metas that owe a phase, resolved the same way,
+      // so a fully-fresh meta here means selection and execution disagree
+      // (#249). Still dropped, but never silently.
+      logger?.warn(
+        { path: node.ownerPath },
+        'Queued meta owes no phase, dropped',
+      );
       return { executed: false, metaPath: normalizedTarget };
     }
 
@@ -308,7 +260,7 @@ async function executePhase(
   currentMeta: MetaJson,
   phaseState: PhaseState,
   phase: PhaseName,
-  config: MetaConfig,
+  config: PhaseConfig,
   executor: MetaExecutor,
   watcher: WatcherClient,
   structureHash: string,
@@ -325,6 +277,9 @@ async function executePhase(
     structureHash,
     onProgress,
     logger,
+    // The previous build's time for a pre-0.21 meta's context, read before
+    // the phase runs (Decision 276; the sequence runner takes this over).
+    { previousBuildAt: currentMeta._generatedAt },
   );
 
   return {

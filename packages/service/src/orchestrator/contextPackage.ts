@@ -17,9 +17,15 @@ import {
   getScopeFiles,
   type MetaNode,
 } from '../discovery/index.js';
+import {
+  effectiveSteer,
+  readRelatedMetas,
+  type RelatedMetas,
+} from '../inputs/index.js';
 import type { MetaContext, WatcherClient } from '../interfaces/index.js';
 import type { MinimalLogger } from '../logger/index.js';
 import type { MetaJson } from '../schema/index.js';
+import { deltaSince, newToBuild } from './relatedDelta.js';
 
 /**
  * Condense a file list into glob-like summaries.
@@ -51,40 +57,21 @@ export function condenseScopeFiles(
     .join('\n');
 }
 
-/** Parsed child meta fields needed for delta-aware context. */
-interface ChildMetaInfo {
-  content: string | null;
-  generatedAt: string | undefined;
-}
-
-/**
- * Read a meta.json file and extract `_content` and `_generatedAt`.
- *
- * @param metaJsonPath - Absolute path to a meta.json file.
- * @returns Parsed fields, or defaults if missing/unreadable.
- */
-async function readChildMeta(metaJsonPath: string): Promise<ChildMetaInfo> {
-  try {
-    const raw = await readFile(metaJsonPath, 'utf8');
-    const meta = JSON.parse(raw) as MetaJson;
-    return {
-      content: meta._content ?? null,
-      generatedAt: meta._generatedAt,
-    };
-  } catch {
-    return { content: null, generatedAt: undefined };
-  }
-}
-
-/**
- * Read a meta.json file and extract its `_content` field.
- *
- * @param metaJsonPath - Absolute path to a meta.json file.
- * @returns The `_content` string, or null if missing/unreadable.
- */
-async function readMetaContent(metaJsonPath: string): Promise<string | null> {
-  const info = await readChildMeta(metaJsonPath);
-  return info.content;
+/** Options for {@link buildContextPackage}. */
+export interface ContextOptions {
+  /** The children and cross-refs, when the caller already read them. */
+  related?: RelatedMetas;
+  /**
+   * The previous build's time, for a meta built before 0.21 with no
+   * builder record (Decision 276): until the sequence runner, the meta's
+   * `_generatedAt` as read before the phase runs.
+   */
+  previousBuildAt?: string;
+  /**
+   * The service's `defaultSteer`: the prompts take the effective steer, the
+   * meta's own `_steer`, else this (Decisions 221, 290).
+   */
+  defaultSteer?: string;
 }
 
 /**
@@ -93,6 +80,8 @@ async function readMetaContent(metaJsonPath: string): Promise<string | null> {
  * @param node - The meta node being synthesized.
  * @param meta - Current meta.json content.
  * @param watcher - WatcherClient for scope enumeration.
+ * @param logger - Optional logger.
+ * @param options - Pre-read related metas and the previous build's time.
  * @returns The computed context package.
  */
 export async function buildContextPackage(
@@ -100,11 +89,13 @@ export async function buildContextPackage(
   meta: MetaJson,
   watcher: WatcherClient,
   logger?: MinimalLogger,
+  options: ContextOptions = {},
 ): Promise<MetaContext> {
-  // Scope and delta files via watcher walk
+  // Scope and delta files via watcher walk. Delta files count from the
+  // builder's last start (Decision 271); a meta never built sees all.
   const scopeStart = Date.now();
   const { scopeFiles } = await getScopeFiles(node, watcher, logger);
-  const deltaFiles = getDeltaFiles(meta._generatedAt, scopeFiles);
+  const deltaFiles = getDeltaFiles(deltaSince(meta), scopeFiles);
   logger?.debug(
     {
       scopeFiles: scopeFiles.length,
@@ -114,64 +105,38 @@ export async function buildContextPackage(
     'scope and delta files computed',
   );
 
-  // Child meta outputs (parallel reads, delta-aware).
-  // Only include full _content for children synthesized AFTER the parent's
-  // _generatedAt. Non-delta children are already folded into the parent's
-  // previous _content and are listed as path-only references (#169).
-  const parentGeneratedAt = meta._generatedAt;
+  const related = options.related ?? (await readRelatedMetas(meta, node));
+
+  // Child outputs, delta-aware (#169): full _content for a child new to
+  // this build, null for one already folded into the previous _content,
+  // undefined for one not yet synthesized.
+  const childIsNew = newToBuild(meta, 'childContent', options.previousBuildAt);
   const childMetas: Record<string, unknown> = {};
-  const childEntries = await Promise.all(
-    node.children.map(async (child) => {
-      const info = await readChildMeta(join(child.metaPath, 'meta.json'));
-      return [child.ownerPath, info] as const;
-    }),
-  );
-  let deltaChildCount = 0;
-  for (const [path, info] of childEntries) {
-    // Delta child: no parent timestamp (first run), or child synthesized
-    // after parent. Include full content.
-    if (
-      !parentGeneratedAt ||
-      !info.generatedAt ||
-      info.generatedAt > parentGeneratedAt
-    ) {
-      childMetas[path] = info.content ?? undefined;
-      deltaChildCount++;
-    } else {
-      // Non-delta: already incorporated in previous synthesis.
-      // Include path with null content so the builder knows it exists.
-      childMetas[path] = null;
-    }
+  for (const child of related.children) {
+    childMetas[child.path] =
+      child.content === undefined || childIsNew(child) ? child.content : null;
   }
   logger?.debug(
     {
-      totalChildren: childEntries.length,
-      deltaChildren: deltaChildCount,
+      totalChildren: related.children.length,
+      deltaChildren: Object.values(childMetas).filter((c) => c !== null).length,
     },
     'child metas filtered by delta',
   );
 
-  // Cross-referenced meta outputs (parallel reads)
-  const crossRefMetas: Record<string, unknown> = {};
-  const seen = new Set<string>();
-  const crossRefPaths: string[] = [];
-  for (const refPath of meta._crossRefs ?? []) {
-    if (refPath === node.ownerPath || refPath === node.metaPath) continue;
-    if (seen.has(refPath)) continue;
-    seen.add(refPath);
-    crossRefPaths.push(refPath);
-  }
-  const crossRefEntries = await Promise.all(
-    crossRefPaths.map(async (refPath) => {
-      const content = await readMetaContent(
-        join(refPath, '.meta', 'meta.json'),
-      );
-      return [refPath, content] as const;
-    }),
+  // Cross-referenced outputs, always in full; the new ones are named.
+  const crossRefIsNew = newToBuild(
+    meta,
+    'crossRefContent',
+    options.previousBuildAt,
   );
-  for (const [path, content] of crossRefEntries) {
-    crossRefMetas[path] = content;
+  const crossRefMetas: Record<string, unknown> = {};
+  for (const ref of related.crossRefs) {
+    crossRefMetas[ref.path] = ref.content ?? null;
   }
+  const newCrossRefs = related.crossRefs
+    .filter((r) => crossRefIsNew(r))
+    .map((r) => r.path);
 
   // Archive paths
   const archives = listArchiveFiles(node.metaPath);
@@ -197,9 +162,10 @@ export async function buildContextPackage(
     deltaFiles,
     childMetas,
     crossRefMetas,
+    newCrossRefs,
     previousContent: meta._content ?? null,
     previousFeedback: meta._feedback ?? null,
-    steer: meta._steer ?? null,
+    steer: effectiveSteer(meta, options) ?? null,
     previousState: meta._state ?? null,
     archives,
     ancestorBuilder,

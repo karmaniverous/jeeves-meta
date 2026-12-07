@@ -10,6 +10,11 @@ import { Scheduler } from './index.js';
 const probe = vi.hoisted(() => vi.fn());
 vi.mock('../watcher-client/index.js', () => ({ probeWatcher: probe }));
 
+const scanTier2 = vi.hoisted(() =>
+  vi.fn().mockResolvedValue({ hit: null, wrote: false }),
+);
+vi.mock('./tier2.js', () => ({ scanTier2 }));
+
 function createTestLogger() {
   return {
     warn: vi.fn(),
@@ -178,5 +183,46 @@ describe('Scheduler watcher restart detection', () => {
     await tick();
     scheduler.stop();
     expect(checkAndReregister).not.toHaveBeenCalled();
+  });
+});
+
+describe('Scheduler Tier 2', () => {
+  /** A scheduler over an empty corpus, so Tier 1 finds nothing. */
+  function emptyCorpus() {
+    const logger = createTestLogger();
+    const queue = new SynthesisQueue(logger);
+    const cache = {
+      get: vi.fn().mockResolvedValue({ entries: [] }),
+      invalidate: vi.fn(),
+    };
+    const scheduler = new Scheduler(
+      createTestConfig(),
+      queue,
+      logger,
+      createMockWatcher(),
+      cache as unknown as MetaCache,
+    );
+    const tick = () =>
+      (scheduler as unknown as { tick: () => Promise<void> }).tick();
+    return { queue, cache, tick };
+  }
+
+  it('enqueues the Tier 2 hit and refreshes the cache after a write', async () => {
+    scanTier2.mockResolvedValueOnce({
+      hit: { path: 'j:/a/.meta', phase: 'builder', band: 2 },
+      wrote: true,
+    });
+    const { queue, cache, tick } = emptyCorpus();
+    await tick();
+    expect(scanTier2).toHaveBeenCalled();
+    expect(cache.invalidate).toHaveBeenCalled();
+    expect(queue.getState().items.map((e) => e.path)).toEqual(['j:/a/.meta']);
+  });
+
+  it('leaves the cache alone when Tier 2 wrote nothing', async () => {
+    const { queue, cache, tick } = emptyCorpus();
+    await tick();
+    expect(cache.invalidate).not.toHaveBeenCalled();
+    expect(queue.getState().depth).toBe(0);
   });
 });

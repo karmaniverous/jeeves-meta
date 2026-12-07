@@ -119,6 +119,13 @@ export const serviceConfigSchema = metaConfigSchema.extend({
 
   /** Maximum number of delta files returned in /preview response. Default: 50. */
   previewDeltaFilesCap: z.number().int().min(1).default(50),
+
+  /**
+   * Steering prompt for every meta without a `_steer` of its own (#214;
+   * Decisions 221, 232). Optional and hot-reloadable. Changing it re-runs
+   * the architect of each meta it applies to, one meta per tick.
+   */
+  defaultSteer: z.string().optional(),
 });
 
 /** Inferred type for service configuration. */

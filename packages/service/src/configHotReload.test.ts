@@ -204,6 +204,21 @@ describe('applyHotReloadedConfig', () => {
     expect(infoCalls).toHaveLength(3);
   });
 
+  it('hot-reloads defaultSteer when it is set, changed and removed', () => {
+    const config = makeConfig({});
+    const logger = makeLogger();
+    registerConfigHotReloadRuntime({ config, logger, scheduler: null });
+
+    applyHotReloadedConfig(makeConfig({ defaultSteer: 'first' }));
+    expect(config.defaultSteer).toBe('first');
+
+    applyHotReloadedConfig(makeConfig({ defaultSteer: 'second' }));
+    expect(config.defaultSteer).toBe('second');
+
+    applyHotReloadedConfig(makeConfig({}));
+    expect('defaultSteer' in config).toBe(false);
+  });
+
   it('does not merge unchanged generic fields', () => {
     const config = makeConfig({ depthWeight: 0.5 });
     const logger = makeLogger();

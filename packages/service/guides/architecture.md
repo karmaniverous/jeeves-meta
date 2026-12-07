@@ -42,7 +42,7 @@ A lightweight variant, `buildMinimalNode()`, creates a shallow tree (self + dire
 
 A meta **owns** its parent directory and all descendants, except subtrees that contain their own `.meta/`. Child `.meta/meta.json` files ARE included as rollup inputs.
 
-`getDeltaFiles()` filters scope files locally by mtime since `_generatedAt`. On first run (no `_generatedAt`), all scope files are returned.
+`getDeltaFiles()` filters scope files locally by mtime. The builder's context counts them from the builder's last start (`_inputs.builder.startedAt`, else `_generatedAt` for a meta built before 0.21); for a meta never built, every scope file is a delta file. `/preview` still counts them from `_generatedAt`.
 
 ## Auto-Seed
 
@@ -69,7 +69,7 @@ The service monitors its config file via `fs.watchFile`. Fields are divided into
 
 **Restart-required** (warn on change, no live effect): `port`, `watcherUrl`, `gatewayUrl`, `gatewayApiKey`, `defaultArchitect`, `defaultCritic`.
 
-**Hot-reloadable** (applied immediately): `schedule` (cron reschedule), `logging.level` (Pino level change), and all remaining fields (`reportChannel`, `reportTarget`, `serverKey`, `watcherHealthIntervalMs`, `tier2ScanLimit`, `autoSeed`, `architectEvery`, `depthWeight`, `maxArchive`, `maxLines`, `thinking`, `skipUnchanged`, `metaProperty`, `metaArchiveProperty`).
+**Hot-reloadable** (applied immediately): `schedule` (cron reschedule), `logging.level` (Pino level change), and all remaining fields (`reportChannel`, `reportTarget`, `serverKey`, `watcherHealthIntervalMs`, `tier2ScanLimit`, `autoSeed`, `architectEvery`, `depthWeight`, `maxArchive`, `maxLines`, `thinking`, `skipUnchanged`, `defaultSteer`, `metaProperty`, `metaArchiveProperty`). Removing an optional field unsets it.
 
 ## Phase-State Machine
 

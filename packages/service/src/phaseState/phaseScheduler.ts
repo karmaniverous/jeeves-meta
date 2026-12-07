@@ -12,13 +12,12 @@ import type { MetaEntry } from '../discovery/listMetas.js';
 import type { MetaNode } from '../discovery/types.js';
 import { computeEffectiveStaleness } from '../scheduling/weightedFormula.js';
 import type { MetaJson, PhaseName, PhaseState } from '../schema/index.js';
-import { derivePhaseState } from './derivePhaseState.js';
 import {
   getOwedPhase,
   getPriorityBand,
   isFullyFresh,
-  retryAllFailed,
 } from './phaseTransitions.js';
+import { isRejected, resolvePhaseState } from './resolvePhaseState.js';
 
 /** Input for phase candidate selection (from listMetas entries). */
 export interface PhaseCandidateInput {
@@ -34,31 +33,18 @@ export interface PhaseCandidateInput {
 /**
  * Build phase candidates from listMetas entries.
  *
- * Derives phase state, auto-retries failed phases, and applies Tier 1
- * cheap-invalidation (no I/O) for metas with persisted _phaseState.
- * Used by orchestratePhase, queue route, and status route.
+ * Resolves each meta's phase state via {@link resolvePhaseState}.
+ * Used by the scheduler and the queue, status, preview and synthesize routes.
  */
 export function buildPhaseCandidates(
   entries: MetaEntry[],
   architectEvery: number,
 ): PhaseCandidateInput[] {
   return entries.map((entry) => {
-    let ps = retryAllFailed(derivePhaseState(entry.meta));
-
-    // Tier 1 cheap invalidation for metas with persisted _phaseState
-    if (entry.meta._phaseState) {
-      const needsArchitect =
-        !entry.meta._builder ||
-        (entry.meta._synthesisCount ?? 0) >= architectEvery;
-      if (needsArchitect && isFullyFresh(ps)) {
-        ps = { architect: 'pending', builder: 'stale', critic: 'stale' };
-      }
-    }
-
     return {
       node: entry.node,
       meta: entry.meta,
-      phaseState: ps,
+      phaseState: resolvePhaseState(entry.meta, { architectEvery }).phaseState,
       actualStaleness: entry.stalenessSeconds,
       locked: entry.locked,
       disabled: entry.disabled,
@@ -177,14 +163,20 @@ export function selectTier2Candidate(
 }
 
 /**
- * Select all fully-fresh, non-disabled, non-locked metas sorted by staleness
- * (descending — stalest first) for Tier 2 invalidation scanning.
+ * Select all fully-fresh or rejected, non-disabled, non-locked metas sorted
+ * by staleness (descending — stalest first) for Tier 2 change detection.
+ * A rejected meta is scanned so that a change can lift it (Decision 244).
  */
 export function selectAllTier2Candidates(
   metas: PhaseCandidateInput[],
 ): Tier2Candidate[] {
   return metas
-    .filter((m) => !m.locked && !m.disabled && isFullyFresh(m.phaseState))
+    .filter(
+      (m) =>
+        !m.locked &&
+        !m.disabled &&
+        (isFullyFresh(m.phaseState) || isRejected(m.meta, m.phaseState)),
+    )
     .sort((a, b) => b.actualStaleness - a.actualStaleness)
     .map((m) => ({ node: m.node, meta: m.meta }));
 }

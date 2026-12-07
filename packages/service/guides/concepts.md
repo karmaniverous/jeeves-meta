@@ -41,13 +41,24 @@ A meta can declare explicit relationships to other metas via the `_crossRefs` pr
 
 Cross-refs form a heterarchical mesh orthogonal to the ownership tree. Cycles are permitted (A refs B, B refs A — each reads the other's last-synthesized content). No transitive closure: if A needs C's content, declare the ref explicitly.
 
-Cross-ref freshness does NOT affect the referencing meta's staleness. Each meta synthesizes on its own schedule, avoiding dependency cascades.
+When a referenced meta's `_content` changes, the referencing meta's builder is invalidated the next time change detection scans it (#171), and the builder's context marks that cross-ref as changed since the last build. Each meta still synthesizes on its own schedule, one meta per tick, so a cycle of references rebuilds in turn rather than all at once.
 
 ## Staleness
 
-A meta is stale when any file in its scope was modified after `_generatedAt`. The scheduler uses a weighted formula incorporating tree depth and per-meta emphasis to prioritize which meta to synthesize next.
+A meta is stale when one of its own scope files was modified after its builder last started or its architect last attempted, whichever is later (see [Change-Detection Records](#change-detection-records-_inputs)). The scheduler uses a weighted formula incorporating tree depth and per-meta emphasis to prioritize which meta to synthesize next.
 
 Set `_disabled: true` on a meta to exclude it from automatic staleness scheduling. Disabled metas are never selected by the scheduler or by the auto-select path of `POST /synthesize`, but manual triggers (`meta_trigger` with an explicit path, or `POST /synthesize` with an explicit path) still run them.
+
+## Change-Detection Records (`_inputs`)
+
+Each phase records what it ran with, as hashes, in the engine-managed `_inputs` property. Change detection (the scheduler's Tier 2 pass) compares a meta's current inputs with these records:
+
+- `_inputs.architect` — written at every architect attempt, success or failure: the effective steer (the meta's own `_steer`, else the service's `defaultSteer`), the `_crossRefs` declaration, `attemptedAt`, and the `_content` of each child and cross-ref it saw. A change to the steer or the declaration re-runs the architect.
+- `_inputs.builder` — written at every build: `startedAt`, the brief, and the `_content` of each child and cross-ref it saw. A change to a child's or cross-ref's `_content`, or an edit to one of the meta's own files after `startedAt`, re-runs the builder.
+
+A child's or cross-ref's `_content` counts, not its bookkeeping: writes to a child's `meta.json` that leave `_content` unchanged change nothing, so an edit propagates upward one level per rebuild. A missing or deleted child or cross-ref counts as empty, so adding or removing one is a change. Both times are taken before the scope walk, so an edit made while a phase runs is caught by the next scan.
+
+A meta built before 0.21 has no records. The first time change detection reaches it, it is compared with a baseline instead: its own `_steer`, its current inputs, and its `_generatedAt` as both times. A child or cross-ref that changed after the meta was last built counts as changed, so the meta rebuilds once. A meta never built gets no baseline: its first build treats every child, cross-ref and file as new.
 
 ## Progressive Synthesis (`_state`)
 

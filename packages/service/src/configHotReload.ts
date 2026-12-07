@@ -75,7 +75,10 @@ export function applyHotReloadedConfig(newConfig: ServiceConfig): void {
   }
 
   const restartSet = new Set<string>(RESTART_REQUIRED_FIELDS);
-  for (const key of Object.keys(newConfig)) {
+  // Keys in either config: an optional key removed from the new config
+  // (e.g. `defaultSteer`) is unset in the live one.
+  const keys = new Set([...Object.keys(config), ...Object.keys(newConfig)]);
+  for (const key of keys) {
     if (restartSet.has(key) || key === 'logging' || key === 'schedule') {
       continue;
     }
@@ -83,7 +86,11 @@ export function applyHotReloadedConfig(newConfig: ServiceConfig): void {
     const oldVal = (config as Record<string, unknown>)[key];
     const nextVal = (newConfig as Record<string, unknown>)[key];
     if (JSON.stringify(oldVal) !== JSON.stringify(nextVal)) {
-      (config as Record<string, unknown>)[key] = nextVal;
+      if (nextVal === undefined) {
+        Reflect.deleteProperty(config, key);
+      } else {
+        (config as Record<string, unknown>)[key] = nextVal;
+      }
       logger.info({ field: key }, 'Config field hot-reloaded');
     }
   }

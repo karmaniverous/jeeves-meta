@@ -33,9 +33,15 @@ const fakeWire = {
 } as unknown as WireApp;
 const scenarios = new Map(scenariosFor(fakeWire).map((s) => [s.name, s]));
 
+/** A departure that keeps 0.19.0's shape and changes only listed values. */
+const sameShape = (name: string): boolean =>
+  WIRE_DEPARTURES[name]?.changed !== undefined;
+
 const successes = Object.entries(records).filter(
   ([name, r]) =>
-    r.status >= 200 && r.status < 300 && !(name in WIRE_DEPARTURES),
+    r.status >= 200 &&
+    r.status < 300 &&
+    (!(name in WIRE_DEPARTURES) || sameShape(name)),
 );
 
 describe('0.19.0 2xx replies under META_CATALOG response schemas', () => {
