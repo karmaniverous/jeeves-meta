@@ -56,7 +56,8 @@ export async function runArchitect(
   });
   // Every attempt that reaches the spawn records what it ran with, success
   // or failure, a spawn the gateway refuses included (Decisions 274, 278).
-  // An abort records nothing here: the abort path persists for it.
+  // An aborted attempt gets no record: the abort route saves only the
+  // failure (_phaseState, _error ABORT). Task 40 makes the runner record it.
   const inputs: Partial<MetaJson> = {
     _inputs: withRecord(currentMeta, {
       architect: architectRecord(currentMeta, related, config, attemptedAt),
