@@ -9,7 +9,6 @@ import { watchFile } from 'node:fs';
 import { type ConfigApplyHandler, getBindAddress } from '@karmaniverous/jeeves';
 
 import { MetaCache } from './cache.js';
-import { createDeprecationWarner } from './configDeprecations.js';
 import {
   applyHotReloadedConfig,
   registerConfigHotReloadRuntime,
@@ -71,10 +70,6 @@ export async function startService(
     level: config.logging.level,
     file: config.logging.file,
   });
-
-  // Deprecated keys warn once per process, at start-up or a later reload.
-  const warnDeprecated = createDeprecationWarner(logger);
-  warnDeprecated(config);
 
   // Wire synthesis executor + watcher
   const watcher = new SdkWatcherClient({ baseUrl: config.watcherUrl });
@@ -198,9 +193,7 @@ export async function startService(
   if (configPath) {
     watchFile(configPath, { interval: 5000 }, () => {
       try {
-        const reloaded = loadServiceConfig(configPath);
-        warnDeprecated(reloaded);
-        applyHotReloadedConfig(reloaded);
+        applyHotReloadedConfig(loadServiceConfig(configPath));
       } catch (err) {
         logger.warn({ err }, 'Config hot-reload failed');
       }

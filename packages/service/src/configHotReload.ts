@@ -2,13 +2,15 @@
  * Shared live config hot-reload support.
  *
  * Used by both file-watch reloads in bootstrap and POST /config/apply
- * via the component descriptor's onConfigApply callback.
+ * via the component descriptor's onConfigApply callback. Each loaded config
+ * is checked for deprecated keys, with one warning per process.
  *
  * @module configHotReload
  */
 
 import type { Logger } from 'pino';
 
+import { createDeprecationWarner } from './configDeprecations.js';
 import type { Scheduler } from './scheduler/index.js';
 import type { ServiceConfig } from './schema/config.js';
 
@@ -33,16 +35,25 @@ interface ConfigHotReloadRuntime {
 
 let runtime: ConfigHotReloadRuntime | null = null;
 
-/** Register the active service runtime for config-apply hot reload. */
+/** Warns about deprecated keys once per registered runtime (Decision 222). */
+let warnDeprecated: ((config: ServiceConfig) => void) | null = null;
+
+/**
+ * Register the active service runtime for config-apply hot reload, and warn
+ * about deprecated keys in its start-up config.
+ */
 export function registerConfigHotReloadRuntime(
   nextRuntime: ConfigHotReloadRuntime,
 ): void {
   runtime = nextRuntime;
+  warnDeprecated = createDeprecationWarner(nextRuntime.logger);
+  warnDeprecated(nextRuntime.config);
 }
 
 /** Clear the registered runtime. Primarily for tests. */
 export function clearConfigHotReloadRuntime(): void {
   runtime = null;
+  warnDeprecated = null;
 }
 
 /** Apply hot-reloadable config changes to the live shared config object. */
@@ -50,6 +61,7 @@ export function applyHotReloadedConfig(newConfig: ServiceConfig): void {
   if (!runtime) return;
 
   const { config, logger, scheduler } = runtime;
+  warnDeprecated?.(newConfig);
 
   for (const field of RESTART_REQUIRED_FIELDS) {
     const oldVal = config[field];

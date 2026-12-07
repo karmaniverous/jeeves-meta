@@ -12,7 +12,7 @@ import type { ServiceConfig } from './schema/config.js';
 
 /** The warning logged once when a config sets `metaArchiveProperty`. */
 export const META_ARCHIVE_PROPERTY_DEPRECATION =
-  'metaArchiveProperty is deprecated and ignored: the service no longer registers the meta-archive rule. Remove it from the config; 4.0.0 rejects it. See guides/migrating-to-0.21.md.';
+  'metaArchiveProperty is deprecated and ignored: the service no longer registers the meta-archive rule. Remove it from the config; 4.0.0 removes the key. See guides/migrating-to-0.21.md.';
 
 /**
  * Create a checker that warns about deprecated keys at most once for the

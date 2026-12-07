@@ -149,7 +149,7 @@ Key settings:
 | `gatewayUrl` | `http://127.0.0.1:18789` | OpenClaw gateway URL for subprocess spawning |
 | `gatewayApiKey` | (optional) | API key for gateway authentication |
 | `metaProperty` | (required) | Watcher metadata properties applied to live `.meta/meta.json` files. `Record<string, unknown>` — any shape accepted. Avoid underscore-prefixed keys (e.g. `_meta`) — they may conflict with watcher reserved fields and break rendering. |
-| `metaArchiveProperty` | (deprecated) | Ignored since service 0.21.0, which no longer registers the `meta-archive` rule; a config that still sets it loads with one warning, and 4.0.0 rejects it. Remove it. |
+| `metaArchiveProperty` | (deprecated) | Ignored since service 0.21.0, which no longer registers the `meta-archive` rule; a config that still sets it loads with one warning, and 4.0.0 removes the key. Remove it. |
 | `architectEvery` | 10 | Re-run architect every N cycles even if structure unchanged |
 | `depthWeight` | 0.5 | Exponent for depth-based scheduling (0 = pure staleness) |
 | `maxArchive` | 20 | Max archived snapshots per meta |
