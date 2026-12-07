@@ -20,7 +20,11 @@ import { SELECTION_BUDGET_MS } from '../constants.js';
 import { buildMinimalNode } from '../discovery/buildMinimalNode.js';
 import { acquireLock, releaseLock, resolveMetaDir } from '../lock.js';
 import { normalizePath } from '../normalizePath.js';
-import { liftedPhaseState } from '../phaseState/index.js';
+import {
+  derivePhaseState,
+  isRejected,
+  liftedPhaseState,
+} from '../phaseState/index.js';
 import { inspectMeta, persistInspection } from '../scheduler/inspect.js';
 import { selectNext } from '../scheduler/selectNext.js';
 import type { MetaJson } from '../schema/index.js';
@@ -35,9 +39,10 @@ interface Targeted {
 
 /**
  * Detect changes on a targeted meta and persist them, as Tier 2 does. A
- * rejected meta is lifted (architect pending, `_error` and `_emptyBrief`
- * cleared), so it owes the architect (Decisions 254, 275(c)). Nothing is
- * persisted while another holder has the meta's lock.
+ * meta stored as rejected is lifted with a fresh attempt count (architect
+ * pending, `_error` and `_emptyBrief` cleared), so it owes the architect
+ * (Decisions 244, 254, 275(c)), even when detection already lifted it and
+ * kept the count. Nothing is persisted while another holder has the lock.
  */
 async function detectTargeted(
   metaDir: string,
@@ -46,10 +51,11 @@ async function detectTargeted(
   const { config, watcher } = deps;
   const node = await buildMinimalNode(normalizePath(metaDir), watcher);
   const inspection = await inspectMeta(node, deps);
-  const { rule, meta } = inspection;
-  const lift = rule.rejected
+  const { rule, meta, current } = inspection;
+  const stored = derivePhaseState(current);
+  const lift = isRejected(current, stored)
     ? {
-        _phaseState: liftedPhaseState(rule.phaseState),
+        _phaseState: liftedPhaseState(stored),
         _error: undefined,
         _emptyBrief: undefined,
       }

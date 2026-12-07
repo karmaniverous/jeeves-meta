@@ -53,13 +53,20 @@ afterEach(async () => {
   rmSync(root, { recursive: true, force: true });
 });
 
-/** Start the app over the given meta.json paths. */
-async function start(metaJsonPaths: string[] = []): Promise<FastifyInstance> {
-  const deps = makeTestDeps({
-    queue,
-    logger,
-    watcher: makeTestWatcher(metaJsonPaths),
-  });
+/** Start the app over meta.json paths and other scope files. */
+async function start(
+  metaJsonPaths: string[] = [],
+  files: string[] = [],
+): Promise<FastifyInstance> {
+  const watcher = makeTestWatcher(metaJsonPaths);
+  // A meta.json walk sees the metas; a scope walk sees the files too.
+  watcher.walk = (globs: string[]) =>
+    Promise.resolve(
+      globs.some((g) => g.endsWith('.meta/meta.json'))
+        ? metaJsonPaths
+        : [...metaJsonPaths, ...files],
+    );
+  const deps = makeTestDeps({ queue, logger, watcher });
   app = createTestApp(deps);
   await app.ready();
   return app;
@@ -154,6 +161,35 @@ describe('POST /synthesize with a path', () => {
     expect(
       list.json<{ metas: Array<{ owedPhase: string }> }>().metas[0].owedPhase,
     ).toBe('architect');
+  });
+
+  it('resets the attempt count when detection already lifted it (244)', async () => {
+    const owner = join(root, 'edited');
+    const file = join(owner, 'edited.md');
+    const path = createTestMeta(owner, {
+      _generatedAt: OLD,
+      _structureHash: computeStructureHash([normalizePath(file)]),
+      _phaseState: { architect: 'failed', builder: 'stale', critic: 'stale' },
+      _error: { step: 'architect', code: 'EMPTY_BRIEF_REJECTED', message: 'e' },
+      _emptyBrief: { attempts: 3, outputChars: 0 },
+      _inputs: {
+        architect: {
+          steer: '',
+          crossRefs: '',
+          attemptedAt: OLD,
+          childContent: {},
+          crossRefContent: {},
+        },
+      },
+    });
+    // An own-file edit after the last attempt: detection lifts the
+    // rejection but keeps the count; the manual trigger resets it.
+    writeFileSync(file, 'edited');
+    const server = await start([path], [normalizePath(file)]);
+    const { body } = await synthesize(server, owner);
+    expect(body).toMatchObject({ status: 'queued', owedPhase: 'architect' });
+    expect(read(owner)._emptyBrief).toBeUndefined();
+    expect(read(owner)._error).toBeUndefined();
   });
 
   it('persists nothing while another holder has the lock', async () => {
