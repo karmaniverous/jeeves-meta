@@ -131,8 +131,9 @@ async function writeMissingBaselines(
 ): Promise<void> {
   const { metaPath } = node;
   if (!baselines) return;
-  if ((await acquireRunnerLock(metaPath, { signal: deps.signal })) !== 'taken')
-    return;
+  // Not aborted with the sequence: the baselines date from its start, so
+  // they are written even after an abort (Decision 275(b)).
+  if ((await acquireRunnerLock(metaPath)) !== 'taken') return;
   try {
     const latest = await readMetaJson(metaPath);
     const inputs: MetaInputs = {
@@ -223,6 +224,10 @@ export async function runPhases(
     }
     if (!phase || !result) {
       stopped = deps.signal?.aborted ? 'aborted' : 'owesNothing';
+      if (stopped === 'aborted')
+        deps.logger.info(log, 'Sequence aborted before its next phase');
+      else if (phases.length === 0)
+        deps.logger.info(log, 'Meta owes no phase once locked; sequence ended');
       break;
     }
     ran.add(phase);

@@ -7,6 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   acquireLock,
   cleanupStaleLocks,
+  isHeldInProcess,
   isLocked,
   releaseLock,
 } from './lock.js';
@@ -136,5 +137,31 @@ describe('cleanupStaleLocks', () => {
     const logger = { warn: vi.fn() };
     cleanupStaleLocks([metaPath], logger);
     expect(logger.warn).not.toHaveBeenCalled();
+  });
+});
+
+describe('isHeldInProcess (Decision 300)', () => {
+  it('is true from acquire to release, whatever the file shows meanwhile', () => {
+    const own = join(testRoot, 'held', '.meta');
+    mkdirSync(own, { recursive: true });
+    expect(isHeldInProcess(own)).toBe(false);
+    expect(acquireLock(own)).toBe(true);
+    // The holder stages its result: the file is no longer an active lock.
+    writeFileSync(join(own, '.lock'), JSON.stringify({ _id: 'staged' }));
+    expect(isLocked(own)).toBe(false);
+    expect(isHeldInProcess(own.replaceAll('/', '\\'))).toBe(true);
+    releaseLock(own);
+    expect(isHeldInProcess(own)).toBe(false);
+  });
+
+  it('is false after a refused acquire', () => {
+    const other = join(testRoot, 'other', '.meta');
+    mkdirSync(other, { recursive: true });
+    writeFileSync(
+      join(other, '.lock'),
+      JSON.stringify({ _lockPid: 1, _lockStartedAt: new Date().toISOString() }),
+    );
+    expect(acquireLock(other)).toBe(false);
+    expect(isHeldInProcess(other)).toBe(false);
   });
 });

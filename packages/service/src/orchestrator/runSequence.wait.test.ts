@@ -19,8 +19,8 @@ import {
 
 let f: SequenceFixture;
 
-/** This process holds the lock; `then` runs, and the lock goes, at 150 ms. */
-function holdInProcess(then: () => void = () => undefined): void {
+/** This process holds the lock; `then` runs, and the lock goes, later. */
+function holdInProcess(then: () => void = () => undefined, ms = 150): void {
   writeFileSync(
     `${f.metaPath}/.lock`,
     JSON.stringify({
@@ -31,7 +31,7 @@ function holdInProcess(then: () => void = () => undefined): void {
   setTimeout(() => {
     then();
     rmSync(`${f.metaPath}/.lock`);
-  }, 150);
+  }, ms);
 }
 
 const owingCritic: MetaJson = {
@@ -68,14 +68,34 @@ describe('waiting for a lock this service holds', () => {
     expect(f.stored()._content).toBe('rebuilt');
   });
 
+  it('ends, logged, when the holder leaves the meta owing nothing', async () => {
+    f.write(owingCritic);
+    holdInProcess(() => {
+      f.write({
+        ...owingCritic,
+        _phaseState: { architect: 'fresh', builder: 'fresh', critic: 'fresh' },
+      });
+    });
+    const result = await f.run();
+    expect(result.outcome).toBe('owesNothing');
+    expect(f.spawn).not.toHaveBeenCalled();
+    expect(f.logger.info).toHaveBeenCalledWith(
+      expect.objectContaining({ path: f.metaPath }),
+      'Meta owes no phase once locked; sequence ended',
+    );
+  });
+
   it('ends at an abort during the wait, running nothing', async () => {
     f.write(owingCritic);
-    holdInProcess();
+    holdInProcess(undefined, 2_000);
     const controller = new AbortController();
     setTimeout(() => {
       controller.abort();
     }, 50);
+    const started = Date.now();
     const result = await f.run('scheduled', { signal: controller.signal });
+    // The abort ends the wait itself, long before the holder is done.
+    expect(Date.now() - started).toBeLessThan(1_000);
     expect(result.outcome).toBe('aborted');
     expect(f.spawn).not.toHaveBeenCalled();
     expect(f.stored()._error).toBeUndefined();
@@ -91,6 +111,30 @@ describe('waiting for a lock this service holds', () => {
     const result = await f.run('manual');
     expect(f.spawned()).toEqual(['ARCHITECT']);
     expect(result.error?.code).toBe('EMPTY_BRIEF');
+  });
+
+  it('lifts nothing if the holder un-rejected the meta meanwhile', async () => {
+    f.write({
+      _builder: 'brief',
+      _content: 'content',
+      _phaseState: { architect: 'failed', builder: 'stale', critic: 'stale' },
+      _error: { step: 'architect', code: 'EMPTY_BRIEF_REJECTED', message: 'x' },
+    });
+    // Change detection lifted it and invalidated only the builder.
+    holdInProcess(() => {
+      f.write({
+        _builder: 'brief',
+        _content: 'content',
+        _phaseState: {
+          architect: 'fresh',
+          builder: 'pending',
+          critic: 'stale',
+        },
+      });
+    });
+    f.answer('{"_content":"rebuilt"}', 'feedback');
+    await f.run('manual');
+    expect(f.spawned()).toEqual(['BUILDER', 'CRITIC']);
   });
 
   it('settles an empty scope once the holder is done', async () => {

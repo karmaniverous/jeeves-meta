@@ -11,6 +11,8 @@
 import { existsSync, readFileSync, unlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
+import { normalizePath } from './normalizePath.js';
+
 const LOCK_FILE = '.lock';
 
 /**
@@ -26,6 +28,13 @@ export function resolveMetaDir(inputPath: string): string {
   return inputPath.endsWith('.meta') ? inputPath : join(inputPath, '.meta');
 }
 const STALE_TIMEOUT_MS = 30 * 60 * 1000; // 30 minutes
+
+/**
+ * The `.meta` directories whose lock a holder in this process has
+ * acquired and not yet released, whatever the file says meanwhile (a
+ * holder stages its result in `.lock` before it releases it).
+ */
+const heldInProcess = new Set<string>();
 
 interface LockData {
   _lockPid: number;
@@ -101,6 +110,7 @@ export function acquireLock(metaPath: string): boolean {
     _lockStartedAt: new Date().toISOString(),
   };
   writeFileSync(lockPath, JSON.stringify(lock, null, 2) + '\n');
+  heldInProcess.add(normalizePath(metaPath));
   return true;
 }
 
@@ -110,6 +120,7 @@ export function acquireLock(metaPath: string): boolean {
  * @param metaPath - Absolute path to the .meta directory.
  */
 export function releaseLock(metaPath: string): void {
+  heldInProcess.delete(normalizePath(metaPath));
   const lockPath = join(metaPath, LOCK_FILE);
   try {
     unlinkSync(lockPath);
@@ -126,6 +137,17 @@ export function releaseLock(metaPath: string): void {
  */
 export function isLocked(metaPath: string): boolean {
   return readLockState(metaPath).active;
+}
+
+/**
+ * Whether a holder in this process has acquired the lock and not yet
+ * released it (Decision 300).
+ *
+ * @param metaPath - Absolute path to the .meta directory.
+ * @returns True while an in-process holder holds it.
+ */
+export function isHeldInProcess(metaPath: string): boolean {
+  return heldInProcess.has(normalizePath(metaPath));
 }
 
 /**

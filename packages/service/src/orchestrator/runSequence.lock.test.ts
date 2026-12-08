@@ -16,16 +16,22 @@ import {
 } from '../test/sequenceFixture.js';
 
 /** `acquireRunnerLock` fails from this call on (1-based). */
-const held = vi.hoisted(() => ({ from: Infinity, calls: 0 }));
+const held = vi.hoisted(() => ({
+  from: Infinity,
+  calls: 0,
+  onTake: undefined as (() => void) | undefined,
+}));
 
 vi.mock('../runnerLock.js', async (importOriginal) => {
   const actual = await importOriginal<typeof RunnerLock>();
   return {
     ...actual,
-    acquireRunnerLock: (metaPath: string) =>
-      ++held.calls < held.from
+    acquireRunnerLock: (metaPath: string) => {
+      held.onTake?.();
+      return ++held.calls < held.from
         ? actual.acquireRunnerLock(metaPath)
-        : Promise.resolve('otherProcess' as const),
+        : Promise.resolve('otherProcess' as const);
+    },
   };
 });
 
@@ -35,6 +41,7 @@ beforeEach(() => {
   f = makeSequenceFixture();
   held.calls = 0;
   held.from = Infinity;
+  held.onTake = undefined;
 });
 
 afterEach(() => {
@@ -72,5 +79,20 @@ describe('another holder’s lock during a sequence', () => {
     await f.run();
     expect(f.stored()._feedback).toBe('feedback');
     expect(f.stored()._inputs).toBeUndefined();
+  });
+
+  it('runs nothing when the abort lands as the lock is taken', async () => {
+    f.write({
+      _builder: 'brief',
+      _content: 'content',
+      _phaseState: { architect: 'fresh', builder: 'fresh', critic: 'pending' },
+    });
+    const controller = new AbortController();
+    held.onTake = () => {
+      controller.abort();
+    };
+    const result = await f.run('scheduled', { signal: controller.signal });
+    expect(result.outcome).toBe('aborted');
+    expect(f.spawn).not.toHaveBeenCalled();
   });
 });

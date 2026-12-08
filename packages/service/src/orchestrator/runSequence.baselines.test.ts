@@ -11,6 +11,7 @@ import { mkdirSync, writeFileSync } from 'node:fs';
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { SpawnAbortedError } from '../executor/SpawnAbortedError.js';
 import { hashText } from '../inputs/hash.js';
 import type * as Read from '../readMetaJson.js';
 import {
@@ -97,5 +98,24 @@ describe('writing missing baselines', () => {
     expect(f.stored()._inputs?.architect?.childContent).toEqual({
       [`${f.owner}/kid`]: hashText('kid content'),
     });
+  });
+
+  it('writes them after an abort too (Decision 275(b))', async () => {
+    f.write({
+      _builder: 'brief',
+      _content: 'content',
+      _generatedAt: '2026-01-01T00:00:00.000Z',
+      _phaseState: { architect: 'fresh', builder: 'fresh', critic: 'pending' },
+    });
+    const controller = new AbortController();
+    f.spawn.mockImplementationOnce(() => {
+      controller.abort();
+      return Promise.reject(new SpawnAbortedError());
+    });
+    await f.run('scheduled', { signal: controller.signal });
+    expect(f.stored()._error?.code).toBe('ABORT');
+    expect(f.stored()._inputs?.architect?.attemptedAt).toBe(
+      '2026-01-01T00:00:00.000Z',
+    );
   });
 });

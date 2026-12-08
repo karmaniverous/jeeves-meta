@@ -11,7 +11,6 @@ import {
   mkdtempSync,
   readFileSync,
   rmSync,
-  utimesSync,
   writeFileSync,
 } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -19,7 +18,7 @@ import { join } from 'node:path';
 
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
-import { releaseLock } from './lock.js';
+import { acquireLock, releaseLock } from './lock.js';
 import { acquireRunnerLock, isLockedByOtherProcess } from './runnerLock.js';
 
 let dir: string;
@@ -86,7 +85,10 @@ describe('acquireRunnerLock', () => {
     expect(readFileSync(join(metaPath, '.lock'), 'utf8')).toBe(before);
   });
 
-  it('waits for a staged lock to clear rather than write over it', async () => {
+  it('waits while a holder here has staged its result, not writing over it', async () => {
+    // A holder in this process: its lock, then its staged result (no
+    // longer "active" on disk), released 150 ms later.
+    expect(acquireLock(metaPath)).toBe(true);
     writeFileSync(join(metaPath, '.lock'), JSON.stringify({ _id: 'staged' }));
     setTimeout(() => {
       releaseLock(metaPath);
@@ -96,23 +98,30 @@ describe('acquireRunnerLock', () => {
     expect(Date.now() - started).toBeGreaterThanOrEqual(100);
   });
 
-  it('takes a staged lock left over from a crash at once', async () => {
-    writeFileSync(join(metaPath, '.lock'), JSON.stringify({ _id: 'staged' }));
-    const old = new Date(Date.now() - 60_000);
-    utimesSync(join(metaPath, '.lock'), old, old);
-    const started = Date.now();
-    expect(await acquireRunnerLock(metaPath, { waitMs: 5_000 })).toBe('taken');
-    expect(Date.now() - started).toBeLessThan(100);
-  });
-
-  it('takes a staged lock still there at the bound', async () => {
-    writeFileSync(join(metaPath, '.lock'), JSON.stringify({ _id: 'staged' }));
+  it('times out on a holder here past the bound, writing nothing', async () => {
+    expect(acquireLock(metaPath)).toBe(true);
+    writeFileSync(join(metaPath, '.lock'), '');
     let t = 0;
     const now = () => (t += 1_000);
-    expect(
-      await acquireRunnerLock(metaPath, { waitMs: 1_500, pollMs: 1, now }),
-    ).toBe('taken');
-    expect(lockPid()).toBe(process.pid);
+    try {
+      expect(
+        await acquireRunnerLock(metaPath, { waitMs: 1_500, pollMs: 1, now }),
+      ).toBe('timedOut');
+      expect(readFileSync(join(metaPath, '.lock'), 'utf8')).toBe('');
+    } finally {
+      releaseLock(metaPath);
+    }
+  });
+
+  it('takes a staged or corrupt lock no holder here has (left over)', async () => {
+    for (const leftover of [JSON.stringify({ _id: 'staged' }), '{ nope']) {
+      writeFileSync(join(metaPath, '.lock'), leftover);
+      expect(await acquireRunnerLock(metaPath, { waitMs: 5_000 })).toBe(
+        'taken',
+      );
+      expect(lockPid()).toBe(process.pid);
+      releaseLock(metaPath);
+    }
   });
 
   it('ends the wait on an abort, leaving the holder’s lock', async () => {
