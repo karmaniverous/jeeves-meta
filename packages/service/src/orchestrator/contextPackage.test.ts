@@ -7,17 +7,22 @@
 
 import { mkdirSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { posix } from 'node:path';
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { MetaNode } from '../discovery/types.js';
 import { hashText } from '../inputs/hash.js';
 import type { WatcherClient } from '../interfaces/index.js';
+import { normalizePath } from '../normalizePath.js';
 import type { MetaJson } from '../schema/index.js';
 import { buildContextPackage } from './contextPackage.js';
 
-const testRoot = join(tmpdir(), `jeeves-meta-ctx-${Date.now().toString()}`);
+// Forward slashes, as discovery and the watcher give paths on Windows too.
+const { join } = posix;
+const testRoot = normalizePath(
+  join(tmpdir(), `jeeves-meta-ctx-${Date.now().toString()}`),
+);
 
 function createMockWatcher(scopeFiles: string[] = []): WatcherClient {
   return {
@@ -138,9 +143,7 @@ describe('buildContextPackage — crossRefMetas', () => {
   });
 
   it('returns empty crossRefMetas when _crossRefs is absent', async () => {
-    const meta: MetaJson = {
-      _id: '550e8400-e29b-41d4-a716-446655440001',
-    };
+    const meta: MetaJson = { _id: '550e8400-e29b-41d4-a716-446655440001' };
     const node = makeNode(ownerDir, metaDir);
     const watcher = createMockWatcher();
 
@@ -163,9 +166,7 @@ describe('buildContextPackage — crossRefMetas', () => {
   });
 
   it('sets null for ref that exists but has no _content', async () => {
-    writeMetaJson(refDirB, {
-      _id: '550e8400-e29b-41d4-a716-446655440000',
-    });
+    writeMetaJson(refDirB, { _id: '550e8400-e29b-41d4-a716-446655440000' });
 
     const meta: MetaJson = {
       _id: '550e8400-e29b-41d4-a716-446655440001',

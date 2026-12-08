@@ -7,14 +7,33 @@
  * @module orchestrator/runSequence.wait.test
  */
 
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { acquireLock, releaseLock } from '../lock.js';
+import type * as RunnerLock from '../runnerLock.js';
 import type { MetaJson } from '../schema/index.js';
 import {
   makeSequenceFixture,
   type SequenceFixture,
 } from '../test/sequenceFixture.js';
+
+/** Called as the runner starts to take the lock. */
+const waiting = vi.hoisted(() => ({
+  onStart: undefined as (() => void) | undefined,
+}));
+
+vi.mock('../runnerLock.js', async (importOriginal) => {
+  const actual = await importOriginal<typeof RunnerLock>();
+  return {
+    ...actual,
+    acquireRunnerLock: (
+      ...args: Parameters<typeof actual.acquireRunnerLock>
+    ) => {
+      waiting.onStart?.();
+      return actual.acquireRunnerLock(...args);
+    },
+  };
+});
 
 let f: SequenceFixture;
 
@@ -35,6 +54,7 @@ const owingCritic: MetaJson = {
 
 beforeEach(() => {
   f = makeSequenceFixture();
+  waiting.onStart = undefined;
 });
 
 afterEach(() => {
@@ -81,10 +101,14 @@ describe('waiting for a lock this service holds', () => {
   it('ends at an abort during the wait, running nothing', async () => {
     f.write(owingCritic);
     holdInProcess(undefined, 2_000);
+    // Aborted once the wait is under way, however long the checks before
+    // it take (a fixed delay raced them on a slow host).
     const controller = new AbortController();
-    setTimeout(() => {
-      controller.abort();
-    }, 50);
+    waiting.onStart = () => {
+      setTimeout(() => {
+        controller.abort();
+      }, 50);
+    };
     const started = Date.now();
     const result = await f.run('scheduled', { signal: controller.signal });
     // The abort ends the wait itself, long before the holder is done.
