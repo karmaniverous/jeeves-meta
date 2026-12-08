@@ -28,7 +28,6 @@
     "@rollup/plugin-typescript": "^12.3.1",
     "@types/node": "^26.6.6",
     "@vitest/coverage-v8": "^5.1.1",
-    "cross-env": "^10.1.0",
     "release-it": "^21.1.3",
     "rollup": "^4.68.8",
     "rollup-plugin-copy": "^3.5.0",
@@ -103,7 +102,7 @@
     "url": "git+https://github.com/karmaniverous/jeeves-meta.git"
   },
   "scripts": {
-    "build": "rimraf dist && cross-env NO_COLOR=1 rollup --config rollup.config.ts --configPlugin \"@rollup/plugin-typescript={outputToFilesystem:true,paths:{}}\"",
+    "build": "rimraf dist && rollup --config rollup.config.ts --configPlugin \"@rollup/plugin-typescript={outputToFilesystem:true,paths:{}}\"",
     "changelog": "git-cliff -o CHANGELOG.md",
     "knip": "knip",
     "lint": "eslint .",
