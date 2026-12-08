@@ -15,7 +15,7 @@ import { derivePhaseState, resolvePhaseState } from '../phaseState/index.js';
 import type { ResolvedPhaseState } from '../phaseState/resolvePhaseState.js';
 import type { QueueEntry } from '../queue/index.js';
 import { readMetaJson } from '../readMetaJson.js';
-import { acquireRunnerLock } from '../runnerLock.js';
+import { acquireRunnerLock, type RunnerLockResult } from '../runnerLock.js';
 import type { MetaInputs, MetaJson, PhaseName } from '../schema/index.js';
 import {
   type FinalizeBase,
@@ -26,6 +26,7 @@ import { runArchitect, runBuilder, runCritic } from './runPhase.js';
 import type {
   PhaseRun,
   SequenceDeps,
+  SequenceOutcome,
   SequenceResult,
 } from './sequenceTypes.js';
 
@@ -39,9 +40,7 @@ const phaseRunners = {
 /** Where a sequence starts, once the runner's checks have passed. */
 export interface SequenceStart {
   node: MetaNode;
-  /** `meta.json` as read at sequence start (a manual lift applied). */
-  meta: MetaJson;
-  /** The owed-phase rule over {@link SequenceStart.meta}; owes a phase. */
+  /** The owed-phase rule at sequence start; owes a phase. */
   rule: ResolvedPhaseState;
   /** The structure hash, from the scope walked at sequence start. */
   structureHash: string;
@@ -67,6 +66,33 @@ const finalizeBase = (
   caller,
   logger: deps.logger,
 });
+
+/**
+ * Take the meta's lock for the sequence's next write, logging why not
+ * when it cannot be taken (Decisions 275(d), 300).
+ *
+ * @param metaPath - The meta's `.meta` directory.
+ * @param deps - Service components (the logger and the abort signal).
+ * @param log - The sequence's log fields.
+ * @returns How taking it ended.
+ */
+export async function lockForSequence(
+  metaPath: string,
+  deps: Pick<SequenceDeps, 'logger' | 'signal'>,
+  log: Record<string, unknown>,
+): Promise<RunnerLockResult> {
+  const result = await acquireRunnerLock(metaPath, { signal: deps.signal });
+  if (result === 'otherProcess')
+    deps.logger.info(log, 'Meta is locked by another process; sequence ended');
+  if (result === 'timedOut')
+    deps.logger.info(
+      log,
+      'Meta stayed locked by this service past the wait; sequence ended',
+    );
+  if (result === 'aborted')
+    deps.logger.info(log, 'Sequence aborted before its next phase');
+  return result;
+}
 
 /**
  * Complete a cycle: count it for `architectEvery` and, unless the builder
@@ -104,7 +130,9 @@ async function writeMissingBaselines(
   deps: SequenceDeps,
 ): Promise<void> {
   const { metaPath } = node;
-  if (!baselines || !(await acquireRunnerLock(metaPath))) return;
+  if (!baselines) return;
+  if ((await acquireRunnerLock(metaPath, { signal: deps.signal })) !== 'taken')
+    return;
   try {
     const latest = await readMetaJson(metaPath);
     const inputs: MetaInputs = {
@@ -149,60 +177,69 @@ export async function runPhases(
   const log = { path: metaPath, origin: entry.origin };
   const phases: PhaseRun[] = [];
   const ran = new Set<PhaseName>();
-  let meta = start.meta;
-  let { phaseState, owedPhase } = start.rule;
+  let { owedPhase } = start.rule;
 
-  let aborted = false;
+  let stopped: SequenceOutcome = 'locked';
   while (owedPhase && !ran.has(owedPhase)) {
-    const phase = owedPhase;
     // An abort between phases stops the sequence and fails nothing (243).
     if (deps.signal?.aborted) {
       deps.logger.info(log, 'Sequence aborted before its next phase');
-      aborted = true;
+      stopped = 'aborted';
       break;
     }
-    // Another holder's lock ends the sequence (Decision 275(d)).
-    if (!(await acquireRunnerLock(metaPath))) {
-      deps.logger.info(log, 'Meta is locked by another holder; sequence ended');
+    const lock = await lockForSequence(metaPath, deps, log);
+    if (lock !== 'taken') {
+      stopped = lock === 'aborted' ? 'aborted' : 'locked';
       break;
     }
-    let result: PhaseResult;
+    let result: PhaseResult | undefined;
+    let phase: PhaseName | null;
     try {
-      deps.onPhaseStart?.(phase);
-      result = await phaseRunners[phase](
-        node,
-        meta,
-        phaseState,
-        deps.config,
-        deps.executor,
-        deps.watcher,
-        structureHash,
-        deps.onProgress,
-        deps.logger,
-        { previousBuildAt, signal: deps.signal },
-      );
-      if (result.cycleComplete && !result.error) {
-        await completeCycle(node, result, structureHash, deps);
+      // What the phase runs on is read under the lock, so a holder that
+      // wrote while the runner waited is not overwritten (Decision 300).
+      const meta = await readMetaJson(metaPath);
+      const rule = resolvePhaseState(meta, deps.config);
+      phase = rule.owedPhase;
+      if (phase && !ran.has(phase) && !deps.signal?.aborted) {
+        deps.onPhaseStart?.(phase);
+        result = await phaseRunners[phase](
+          node,
+          meta,
+          rule.phaseState,
+          deps.config,
+          deps.executor,
+          deps.watcher,
+          structureHash,
+          deps.onProgress,
+          deps.logger,
+          { previousBuildAt, signal: deps.signal },
+        );
+        if (result.cycleComplete && !result.error) {
+          await completeCycle(node, result, structureHash, deps);
+        }
       }
     } finally {
       releaseLock(metaPath);
+    }
+    if (!phase || !result) {
+      stopped = deps.signal?.aborted ? 'aborted' : 'owesNothing';
+      break;
     }
     ran.add(phase);
     phases.push({ phase, result });
     if (result.error || result.declined || result.cycleComplete) break;
 
-    meta = await readMetaJson(metaPath);
+    const meta = await readMetaJson(metaPath);
     if (entry.origin === 'scheduled' && meta._disabled) {
       deps.logger.info(log, 'Meta disabled during its sequence; stopped');
       break;
     }
-    ({ phaseState, owedPhase } = resolvePhaseState(meta, deps.config));
+    ({ owedPhase } = resolvePhaseState(meta, deps.config));
     if (owedPhase) deps.onNextPhase?.(owedPhase);
   }
 
   if (phases.length === 0) {
-    const outcome = aborted ? 'aborted' : 'locked';
-    return { metaPath, outcome, phases, cycleComplete: false };
+    return { metaPath, outcome: stopped, phases, cycleComplete: false };
   }
   await writeMissingBaselines(node, structureHash, start.baselines, deps);
   const last = phases[phases.length - 1].result;

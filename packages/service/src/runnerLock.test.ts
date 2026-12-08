@@ -11,6 +11,7 @@ import {
   mkdtempSync,
   readFileSync,
   rmSync,
+  utimesSync,
   writeFileSync,
 } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -49,7 +50,7 @@ afterEach(() => {
 
 describe('acquireRunnerLock', () => {
   it('takes a free lock at once', async () => {
-    expect(await acquireRunnerLock(metaPath)).toBe(true);
+    expect(await acquireRunnerLock(metaPath)).toBe('taken');
     expect(lockPid()).toBe(process.pid);
   });
 
@@ -57,7 +58,9 @@ describe('acquireRunnerLock', () => {
     lockBy(process.pid + 1);
     expect(isLockedByOtherProcess(metaPath)).toBe(true);
     const started = Date.now();
-    expect(await acquireRunnerLock(metaPath, { waitMs: 5_000 })).toBe(false);
+    expect(await acquireRunnerLock(metaPath, { waitMs: 5_000 })).toBe(
+      'otherProcess',
+    );
     expect(Date.now() - started).toBeLessThan(1_000);
     expect(lockPid()).toBe(process.pid + 1);
   });
@@ -68,7 +71,7 @@ describe('acquireRunnerLock', () => {
     setTimeout(() => {
       releaseLock(metaPath);
     }, 150);
-    expect(await acquireRunnerLock(metaPath, { waitMs: 5_000 })).toBe(true);
+    expect(await acquireRunnerLock(metaPath, { waitMs: 5_000 })).toBe('taken');
   });
 
   it('gives up when an in-process holder outlasts the bound, leaving its lock', async () => {
@@ -77,9 +80,68 @@ describe('acquireRunnerLock', () => {
     // A clock that jumps past the bound after the first check.
     let t = 0;
     const now = () => (t += 1_000);
-    expect(await acquireRunnerLock(metaPath, { waitMs: 1_500, now })).toBe(
-      false,
-    );
+    expect(
+      await acquireRunnerLock(metaPath, { waitMs: 1_500, pollMs: 1, now }),
+    ).toBe('timedOut');
     expect(readFileSync(join(metaPath, '.lock'), 'utf8')).toBe(before);
+  });
+
+  it('waits for a staged lock to clear rather than write over it', async () => {
+    writeFileSync(join(metaPath, '.lock'), JSON.stringify({ _id: 'staged' }));
+    setTimeout(() => {
+      releaseLock(metaPath);
+    }, 150);
+    const started = Date.now();
+    expect(await acquireRunnerLock(metaPath, { waitMs: 5_000 })).toBe('taken');
+    expect(Date.now() - started).toBeGreaterThanOrEqual(100);
+  });
+
+  it('takes a staged lock left over from a crash at once', async () => {
+    writeFileSync(join(metaPath, '.lock'), JSON.stringify({ _id: 'staged' }));
+    const old = new Date(Date.now() - 60_000);
+    utimesSync(join(metaPath, '.lock'), old, old);
+    const started = Date.now();
+    expect(await acquireRunnerLock(metaPath, { waitMs: 5_000 })).toBe('taken');
+    expect(Date.now() - started).toBeLessThan(100);
+  });
+
+  it('takes a staged lock still there at the bound', async () => {
+    writeFileSync(join(metaPath, '.lock'), JSON.stringify({ _id: 'staged' }));
+    let t = 0;
+    const now = () => (t += 1_000);
+    expect(
+      await acquireRunnerLock(metaPath, { waitMs: 1_500, pollMs: 1, now }),
+    ).toBe('taken');
+    expect(lockPid()).toBe(process.pid);
+  });
+
+  it('ends the wait on an abort, leaving the holder’s lock', async () => {
+    lockBy(process.pid);
+    const controller = new AbortController();
+    setTimeout(() => {
+      controller.abort();
+    }, 50);
+    expect(
+      await acquireRunnerLock(metaPath, {
+        waitMs: 60_000,
+        signal: controller.signal,
+      }),
+    ).toBe('aborted');
+    expect(lockPid()).toBe(process.pid);
+  });
+
+  it('waits 10 s by default for an in-process holder', async () => {
+    lockBy(process.pid);
+    // Each reading of the clock moves it on 4 s: 10 s is out at the third.
+    let t = 0;
+    let reads = 0;
+    const now = () => {
+      reads++;
+      return (t += 4_000);
+    };
+    expect(await acquireRunnerLock(metaPath, { pollMs: 1, now })).toBe(
+      'timedOut',
+    );
+    expect(reads).toBe(4);
   });
 });

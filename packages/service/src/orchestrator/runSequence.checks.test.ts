@@ -132,7 +132,7 @@ describe('the runner’s checks', () => {
     expect(f.spawn).not.toHaveBeenCalled();
     expect(f.logger.info).toHaveBeenCalledWith(
       expect.objectContaining({ path: f.metaPath }),
-      'Meta is locked by another holder; sequence ended',
+      'Meta is locked by another process; sequence ended',
     );
     expect(f.logger.warn).not.toHaveBeenCalled();
   });
@@ -201,14 +201,14 @@ describe('the runner’s checks', () => {
   });
 
   it('leaves no .lock behind after a lift that runs no phase', async () => {
+    // Lifted, then settled: its scope is empty, so no phase runs.
+    f.scope.length = 0;
     f.write({
       _phaseState: { architect: 'failed', builder: 'stale', critic: 'stale' },
       _error: { step: 'architect', code: 'EMPTY_BRIEF_REJECTED', message: 'x' },
     });
-    const controller = new AbortController();
-    controller.abort();
-    const result = await f.run('manual', { signal: controller.signal });
-    expect(result.outcome).toBe('aborted');
+    const result = await f.run('manual');
+    expect(result.outcome).toBe('settled');
     expect(f.stored()._error).toBeUndefined();
     expect(existsSync(`${f.metaPath}/.lock`)).toBe(false);
   });

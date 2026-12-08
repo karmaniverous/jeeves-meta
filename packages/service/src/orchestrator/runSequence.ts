@@ -29,12 +29,15 @@ import {
 } from '../phaseState/index.js';
 import type { QueueEntry } from '../queue/index.js';
 import { readMetaJson } from '../readMetaJson.js';
-import { acquireRunnerLock, isLockedByOtherProcess } from '../runnerLock.js';
+import {
+  isLockedByOtherProcess,
+  type RunnerLockResult,
+} from '../runnerLock.js';
 import type { MetaInputs, MetaJson } from '../schema/index.js';
 import { computeStructureHash } from '../structureHash.js';
 import { handleEmptyScope, isEmptyScope } from './emptyScope.js';
 import { persistPhaseState } from './phaseCommon.js';
-import { runPhases } from './runPhases.js';
+import { lockForSequence, runPhases } from './runPhases.js';
 import type {
   SequenceDeps,
   SequenceOutcome,
@@ -91,11 +94,9 @@ export async function runSequence(
 
   // The runner writes only under a lock it takes, and releases it after
   // each write. Another process's lock ends the sequence; an in-process
-  // holder's (Tier 2, POST /synthesize) is waited for (275(d), Q74).
-  const locked = (): SequenceResult => {
-    logger.info(log, 'Meta is locked by another holder; sequence ended');
-    return ended('locked');
-  };
+  // holder's (Tier 2, POST /synthesize) is waited for (275(d), 300).
+  const lockFailed = (result: RunnerLockResult): SequenceResult =>
+    ended(result === 'aborted' ? 'aborted' : 'locked');
 
   try {
     let meta = await readMetaJson(metaPath);
@@ -119,20 +120,25 @@ export async function runSequence(
     const baselines = await startBaselines(meta, node, startedAt);
 
     if (lift) {
-      if (!(await acquireRunnerLock(metaPath))) return locked();
+      const lock = await lockForSequence(metaPath, deps, log);
+      if (lock !== 'taken') return lockFailed(lock);
       try {
-        meta = await persistPhaseState(
-          {
-            metaPath,
-            config,
-            structureHash,
-            logger,
-            current: meta,
-            caller: 'manualLift',
-          },
-          liftedPhaseState(stored),
-          { _error: undefined, _emptyBrief: undefined },
-        );
+        // Read again under the lock: a holder may have written meanwhile.
+        meta = await readMetaJson(metaPath);
+        const now = derivePhaseState(meta);
+        if (isRejected(meta, now))
+          meta = await persistPhaseState(
+            {
+              metaPath,
+              config,
+              structureHash,
+              logger,
+              current: meta,
+              caller: 'manualLift',
+            },
+            liftedPhaseState(now),
+            { _error: undefined, _emptyBrief: undefined },
+          );
       } finally {
         releaseLock(metaPath);
       }
@@ -144,7 +150,8 @@ export async function runSequence(
       return ended('disabled');
     }
     if (isEmptyScope(scopeFiles, node, meta)) {
-      if (!(await acquireRunnerLock(metaPath))) return locked();
+      const lock = await lockForSequence(metaPath, deps, log);
+      if (lock !== 'taken') return lockFailed(lock);
       try {
         await handleEmptyScope(node, meta, config, structureHash, logger);
       } finally {
@@ -152,7 +159,10 @@ export async function runSequence(
       }
       return ended('settled');
     }
-    if (isLockedByOtherProcess(metaPath)) return locked();
+    if (isLockedByOtherProcess(metaPath)) {
+      logger.info(log, 'Meta is locked by another process; sequence ended');
+      return ended('locked');
+    }
 
     const rule = resolvePhaseState(meta, config);
     if (!rule.owedPhase) {
@@ -170,7 +180,6 @@ export async function runSequence(
     return await runPhases(
       {
         node,
-        meta,
         rule,
         structureHash,
         previousBuildAt,

@@ -29,7 +29,7 @@ Each scheduler tick picks one meta and runs every phase it owes back to back, un
 - Progress reports are still sent per phase.
 - A meta picked by the scheduler that owes no phase when it runs (a bug) is logged at `warn` and left out of the next tick's selection.
 - A meta whose scope has become empty (no files, children or cross-refs) is settled, every phase `fresh`, even when it has `_content`, which is kept. 0.20 settled only metas that had never been synthesized.
-- A meta whose `.meta/.lock` another process holds is skipped at `info`, and picked again on a later tick. A lock the service itself holds for a moment (change detection) is waited for, up to 10 seconds. The sequence writes `meta.json` only while it holds the lock itself.
+- A meta whose `.meta/.lock` another process holds is skipped at `info`, and picked again on a later tick. A lock the service itself holds for a moment (change detection) is waited for, up to 10 seconds; if it is still held then, the sequence ends at `info` too. The sequence writes `meta.json` only while it holds the lock itself.
 
 The default schedule is hourly, so a busy instance completes about 24 cycles a day, roughly 0.20's phase throughput at every 30 minutes.
 

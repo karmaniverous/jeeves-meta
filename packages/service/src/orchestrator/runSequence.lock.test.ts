@@ -25,7 +25,7 @@ vi.mock('../runnerLock.js', async (importOriginal) => {
     acquireRunnerLock: (metaPath: string) =>
       ++held.calls < held.from
         ? actual.acquireRunnerLock(metaPath)
-        : Promise.resolve(false),
+        : Promise.resolve('otherProcess' as const),
   };
 });
 
@@ -56,7 +56,7 @@ describe('another holder’s lock during a sequence', () => {
     expect(result.outcome).toBe('ran');
     expect(f.logger.info).toHaveBeenCalledWith(
       expect.objectContaining({ path: f.metaPath }),
-      'Meta is locked by another holder; sequence ended',
+      'Meta is locked by another process; sequence ended',
     );
   });
 
