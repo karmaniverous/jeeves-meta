@@ -7,15 +7,22 @@
  * @module queue/sequenceGuard
  */
 
+import { normalizePath } from '../normalizePath.js';
+
 /**
- * Strip a trailing `.meta` segment, so a meta path and its owner path
- * compare equal.
+ * The key a queue or guard path compares by: forward slashes, as discovery
+ * produces them (a `POST /synthesize` path is the caller's, and on Windows
+ * `resolveMetaDir` joins with a backslash), without a trailing `.meta`
+ * segment, so a meta path and its owner path compare equal.
  *
  * @param p - A meta path or owner path.
- * @returns The owner path.
+ * @returns The owner path, with forward slashes.
  */
 export function normQueuePath(p: string): string {
-  return p.endsWith('.meta') ? p.slice(0, -5).replace(/[/\\]$/, '') : p;
+  const posix = normalizePath(p);
+  return posix.endsWith('.meta')
+    ? posix.slice(0, -5).replace(/\/$/, '')
+    : posix;
 }
 
 /** The set of paths a sequence holds. */

@@ -24,7 +24,19 @@ describe('SequenceGuard', () => {
 
   it('normalizes a trailing .meta segment only', () => {
     expect(normQueuePath('/a/.meta')).toBe('/a');
-    expect(normQueuePath('C:\\a\\.meta')).toBe('C:\\a');
+    expect(normQueuePath('C:\\a\\.meta')).toBe('C:/a');
     expect(normQueuePath('/a/b')).toBe('/a/b');
+  });
+
+  it('matches a Windows path whatever its slashes', () => {
+    // The runner enters the discovered (forward-slash) path; on Windows
+    // POST /synthesize checks the one resolveMetaDir joined with '\\'.
+    const guard = new SequenceGuard();
+    guard.enter('C:/x/a/.meta');
+    expect(guard.has('C:\\x\\a\\.meta')).toBe(true);
+    expect(guard.has('C:/x/a\\.meta')).toBe(true);
+    expect(guard.enter('C:\\x\\a')).toBe(false);
+    guard.leave('C:\\x\\a\\.meta');
+    expect(guard.size).toBe(0);
   });
 });
