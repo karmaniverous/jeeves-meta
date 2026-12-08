@@ -2,11 +2,31 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.5.0] - 2026-12-08
+
+### 🚀 Features
+
+- *(core)* ListMetas errorCode and preview inputStatus edit fields
+- *(service)* [**breaking**] POST /synthesize answers 404, persists detection, lifts rejection
+- *(service)* [**breaking**] Drop the meta-archive rule; deprecate metaArchiveProperty
+
+### 🐛 Bug Fixes
+
+- *(changelog)* Give dependency-only releases a section (#252)
+- *(changelog)* Stop listing release-it's release commits (#252)
+- *(changelog)* Hide only release-it's release commits; say when a release changed nothing (review)
+
+### 📦 Dependencies
+
+- *(deps)* Jeeves ^0.13.0 and jeeves-watcher-sdk ^0.4.3 (#256)
+## [0.4.1] - 2026-11-23
+
+### 📦 Dependencies
+
+- *(deps)* Jeeves 0.11.1 with jeeves-watcher-sdk 0.4.2, patch/minor updates
 ## [0.4.0] - 2026-11-14
 
-### ⚙️ Miscellaneous Tasks
-
-- Release @karmaniverous/jeeves-meta-core v0.4.0
+No changes to this package.
 ## [0.4.0-1] - 2026-11-14
 
 ### 🚀 Features
@@ -16,10 +36,6 @@ All notable changes to this project will be documented in this file.
 ### 💼 Other
 
 - Updated dependencies
-
-### ⚙️ Miscellaneous Tasks
-
-- Release @karmaniverous/jeeves-meta-core v0.4.0-1
 ## [0.4.0-0] - 2026-11-13
 
 ### 🚀 Features
@@ -40,7 +56,6 @@ All notable changes to this project will be documented in this file.
 ### ⚙️ Miscellaneous Tasks
 
 - [**breaking**] Jeeves 0.11.0 and Node >=24.22.2 (T2)
-- Release @karmaniverous/jeeves-meta-core v0.4.0-0
 ## [0.3.0] - 2026-10-14
 
 ### 🚀 Features
@@ -60,16 +75,15 @@ All notable changes to this project will be documented in this file.
 
 - Update @karmaniverous/jeeves to 0.7.0 and dependencies
 - Tag-aware changelog and release notes, <package>@<version> release names (#224, #225)
-- Release @karmaniverous/jeeves-meta-core v0.3.0
+
+### 📦 Dependencies
+
+- *(deps)* Ncu --peer (keep @karmaniverous/jeeves pinned)
 ## [0.2.2] - 2026-06-25
 
 ### 🐛 Bug Fixes
 
 - Batch resolve #204, #206, #207, #208
-
-### ⚙️ Miscellaneous Tasks
-
-- Release @karmaniverous/jeeves-meta-core v0.2.2
 ## [0.2.1] - 2026-06-24
 
 ### 🚀 Features
@@ -79,19 +93,11 @@ All notable changes to this project will be documented in this file.
 ### 🐛 Bug Fixes
 
 - Abort check in staging retry loop, accurate updateMeta description (copilot review)
-
-### ⚙️ Miscellaneous Tasks
-
-- Release @karmaniverous/jeeves-meta-core v0.2.1
 ## [0.2.0] - 2026-06-17
 
 ### 🚀 Features
 
 - Delegate subagent timeout to gateway lifecycle (#197)
-
-### ⚙️ Miscellaneous Tasks
-
-- Release @karmaniverous/jeeves-meta-core v0.2.0
 ## [0.1.3] - 2026-05-29
 
 ### 🐛 Bug Fixes
@@ -109,16 +115,11 @@ All notable changes to this project will be documented in this file.
 ### ⚙️ Miscellaneous Tasks
 
 - Update dependencies (jeeves-core 0.5.11, vitest 4.1.7, dotenvx 1.69.1)
-- Release @karmaniverous/jeeves-meta-core v0.1.3
 ## [0.1.2] - 2026-05-28
 
 ### 🚜 Refactor
 
 - *(core)* Shared endpoint catalog (#150)
-
-### ⚙️ Miscellaneous Tasks
-
-- Release @karmaniverous/jeeves-meta-core v0.1.2
 ## [0.1.1] - 2026-05-13
 
 ### 🚀 Features
@@ -132,4 +133,3 @@ All notable changes to this project will be documented in this file.
 ### ⚙️ Miscellaneous Tasks
 
 - Bump deps, standardize rollup build, align with jeeves-server
-- Release @karmaniverous/jeeves-meta-core v0.1.1
