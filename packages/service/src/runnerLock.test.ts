@@ -44,6 +44,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  releaseLock(metaPath);
   rmSync(dir, { recursive: true, force: true });
 });
 
@@ -64,8 +65,16 @@ describe('acquireRunnerLock', () => {
     expect(lockPid()).toBe(process.pid + 1);
   });
 
-  it('waits for an in-process holder, then takes the lock', async () => {
+  it('counts an active lock of this process’s id but no holder here as another process’s (a restart)', async () => {
     lockBy(process.pid);
+    expect(isLockedByOtherProcess(metaPath)).toBe(true);
+    expect(await acquireRunnerLock(metaPath, { waitMs: 5_000 })).toBe(
+      'otherProcess',
+    );
+  });
+
+  it('waits for an in-process holder, then takes the lock', async () => {
+    expect(acquireLock(metaPath)).toBe(true);
     expect(isLockedByOtherProcess(metaPath)).toBe(false);
     setTimeout(() => {
       releaseLock(metaPath);
@@ -74,7 +83,7 @@ describe('acquireRunnerLock', () => {
   });
 
   it('gives up when an in-process holder outlasts the bound, leaving its lock', async () => {
-    lockBy(process.pid);
+    expect(acquireLock(metaPath)).toBe(true);
     const before = readFileSync(join(metaPath, '.lock'), 'utf8');
     // A clock that jumps past the bound after the first check.
     let t = 0;
@@ -125,7 +134,7 @@ describe('acquireRunnerLock', () => {
   });
 
   it('ends the wait on an abort, leaving the holder’s lock', async () => {
-    lockBy(process.pid);
+    expect(acquireLock(metaPath)).toBe(true);
     const controller = new AbortController();
     setTimeout(() => {
       controller.abort();
@@ -140,7 +149,7 @@ describe('acquireRunnerLock', () => {
   });
 
   it('waits 10 s by default for an in-process holder', async () => {
-    lockBy(process.pid);
+    expect(acquireLock(metaPath)).toBe(true);
     // Each reading of the clock moves it on 4 s: 10 s is out at the third.
     let t = 0;
     let reads = 0;

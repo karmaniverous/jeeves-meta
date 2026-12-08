@@ -20,6 +20,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  releaseLock(metaPath);
   rmSync(testRoot, { recursive: true, force: true });
 });
 
@@ -150,6 +151,8 @@ describe('isHeldInProcess (Decision 300)', () => {
     writeFileSync(join(own, '.lock'), JSON.stringify({ _id: 'staged' }));
     expect(isLocked(own)).toBe(false);
     expect(isHeldInProcess(own.replaceAll('/', '\\'))).toBe(true);
+    // Nobody else here takes it over the staged result (Decision 300).
+    expect(acquireLock(own)).toBe(false);
     releaseLock(own);
     expect(isHeldInProcess(own)).toBe(false);
   });

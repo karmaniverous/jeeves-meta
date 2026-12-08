@@ -18,15 +18,15 @@ export const IN_PROCESS_LOCK_WAIT_MS = 10_000;
 export const LOCK_POLL_MS = 100;
 
 /**
- * Whether an active lock was written by another process: its `_lockPid`
- * is not this process's.
+ * Whether an active lock was written by another process: no holder in
+ * this process has it. (An earlier process with this process's id, after
+ * a restart, counts as another.)
  *
  * @param metaPath - Absolute path to the .meta directory.
  * @returns True when another process holds the lock.
  */
 export function isLockedByOtherProcess(metaPath: string): boolean {
-  const state = readLockState(metaPath);
-  return state.active && state.data?._lockPid !== process.pid;
+  return readLockState(metaPath).active && !isHeldInProcess(metaPath);
 }
 
 /**
@@ -51,9 +51,8 @@ export interface RunnerLockOptions {
 /**
  * Take a meta's lock for the runner: at once when free (a stale, corrupt
  * or left-over staged lock counts as free, as for `acquireLock`); after
- * waiting while a holder in this process has it, or while an active lock
- * of this process's id is there; never over another process's active
- * lock, past the bound, or once the signal aborts.
+ * waiting while a holder in this process has it; never over another
+ * process's active lock, past the bound, or once the signal aborts.
  *
  * @param metaPath - Absolute path to the .meta directory.
  * @param options - The wait's bound, poll interval, clock and signal.
@@ -73,7 +72,7 @@ export async function acquireRunnerLock(
   for (;;) {
     if (signal?.aborted) return 'aborted';
     if (isLockedByOtherProcess(metaPath)) return 'otherProcess';
-    const held = isHeldInProcess(metaPath) || readLockState(metaPath).active;
+    const held = isHeldInProcess(metaPath);
     if (!held && acquireLock(metaPath)) return 'taken';
     if (held && now() >= deadline) return 'timedOut';
     await new Promise((resolve) => setTimeout(resolve, pollMs));

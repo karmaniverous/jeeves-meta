@@ -11,6 +11,7 @@ import { existsSync, rmSync, writeFileSync } from 'node:fs';
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { acquireLock, releaseLock } from '../lock.js';
 import type { MetaJson, PhaseState } from '../schema/index.js';
 import {
   makeSequenceFixture,
@@ -151,15 +152,9 @@ describe('the runner’s checks', () => {
   it('waits for a lock this service holds, then runs (Q74)', async () => {
     f.write(owingCritic());
     // Tier 2 or POST /synthesize in this process holds it briefly.
-    writeFileSync(
-      `${f.metaPath}/.lock`,
-      JSON.stringify({
-        _lockPid: process.pid,
-        _lockStartedAt: new Date().toISOString(),
-      }),
-    );
+    acquireLock(f.metaPath);
     setTimeout(() => {
-      rmSync(`${f.metaPath}/.lock`);
+      releaseLock(f.metaPath);
     }, 150);
     f.answer('feedback');
     expect((await f.run()).outcome).toBe('ran');

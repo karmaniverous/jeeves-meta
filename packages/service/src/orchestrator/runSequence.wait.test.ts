@@ -7,10 +7,9 @@
  * @module orchestrator/runSequence.wait.test
  */
 
-import { rmSync, writeFileSync } from 'node:fs';
-
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
+import { acquireLock, releaseLock } from '../lock.js';
 import type { MetaJson } from '../schema/index.js';
 import {
   makeSequenceFixture,
@@ -21,16 +20,10 @@ let f: SequenceFixture;
 
 /** This process holds the lock; `then` runs, and the lock goes, later. */
 function holdInProcess(then: () => void = () => undefined, ms = 150): void {
-  writeFileSync(
-    `${f.metaPath}/.lock`,
-    JSON.stringify({
-      _lockPid: process.pid,
-      _lockStartedAt: new Date().toISOString(),
-    }),
-  );
+  acquireLock(f.metaPath);
   setTimeout(() => {
     then();
-    rmSync(`${f.metaPath}/.lock`);
+    releaseLock(f.metaPath);
   }, ms);
 }
 
@@ -99,6 +92,10 @@ describe('waiting for a lock this service holds', () => {
     expect(result.outcome).toBe('aborted');
     expect(f.spawn).not.toHaveBeenCalled();
     expect(f.stored()._error).toBeUndefined();
+    expect(f.logger.info).toHaveBeenCalledWith(
+      expect.objectContaining({ path: f.metaPath }),
+      'Sequence aborted before its next phase',
+    );
   });
 
   it('lifts a rejected meta once the holder is done', async () => {

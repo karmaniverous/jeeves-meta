@@ -100,8 +100,9 @@ export function readLockState(metaPath: string): LockState {
 export function acquireLock(metaPath: string): boolean {
   const state = readLockState(metaPath);
 
-  // Active non-stale lock — cannot acquire
-  if (state.active) return false;
+  // Active non-stale lock, or one a holder here has not released (it may
+  // have staged its result in the file meanwhile) — cannot acquire
+  if (state.active || heldInProcess.has(normalizePath(metaPath))) return false;
 
   // Staged, stale, corrupt, or missing — safe to (over)write
   const lockPath = join(metaPath, LOCK_FILE);

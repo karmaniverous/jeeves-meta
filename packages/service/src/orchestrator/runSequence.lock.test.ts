@@ -79,6 +79,10 @@ describe('another holder’s lock during a sequence', () => {
     await f.run();
     expect(f.stored()._feedback).toBe('feedback');
     expect(f.stored()._inputs).toBeUndefined();
+    expect(f.logger.info).toHaveBeenCalledWith(
+      { path: f.metaPath, lock: 'otherProcess' },
+      'Meta is locked; missing baselines not written',
+    );
   });
 
   it('runs nothing when the abort lands as the lock is taken', async () => {

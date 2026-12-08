@@ -133,7 +133,14 @@ async function writeMissingBaselines(
   if (!baselines) return;
   // Not aborted with the sequence: the baselines date from its start, so
   // they are written even after an abort (Decision 275(b)).
-  if ((await acquireRunnerLock(metaPath)) !== 'taken') return;
+  const lock = await acquireRunnerLock(metaPath);
+  if (lock !== 'taken') {
+    deps.logger.info(
+      { path: metaPath, lock },
+      'Meta is locked; missing baselines not written',
+    );
+    return;
+  }
   try {
     const latest = await readMetaJson(metaPath);
     const inputs: MetaInputs = {
