@@ -152,7 +152,7 @@ describe('the runner’s checks', () => {
   it('waits for a lock this service holds, then runs (Q74)', async () => {
     f.write(owingCritic());
     // Tier 2 or POST /synthesize in this process holds it briefly.
-    acquireLock(f.metaPath);
+    expect(acquireLock(f.metaPath)).toBe(true);
     setTimeout(() => {
       releaseLock(f.metaPath);
     }, 150);

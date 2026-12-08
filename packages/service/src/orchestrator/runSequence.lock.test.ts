@@ -98,5 +98,9 @@ describe('another holder’s lock during a sequence', () => {
     const result = await f.run('scheduled', { signal: controller.signal });
     expect(result.outcome).toBe('aborted');
     expect(f.spawn).not.toHaveBeenCalled();
+    expect(f.logger.info).toHaveBeenCalledWith(
+      expect.objectContaining({ path: f.metaPath }),
+      'Sequence aborted as its lock was taken',
+    );
   });
 });

@@ -168,3 +168,17 @@ describe('isHeldInProcess (Decision 300)', () => {
     expect(isHeldInProcess(other)).toBe(false);
   });
 });
+
+describe('cleanupStaleLocks and in-process holders', () => {
+  it('leaves a lock a holder here took after start-up', () => {
+    const own = join(testRoot, 'busy', '.meta');
+    mkdirSync(own, { recursive: true });
+    expect(acquireLock(own)).toBe(true);
+    try {
+      cleanupStaleLocks([own]);
+      expect(existsSync(join(own, '.lock'))).toBe(true);
+    } finally {
+      releaseLock(own);
+    }
+  });
+});

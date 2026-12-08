@@ -95,7 +95,8 @@ export function readLockState(metaPath: string): LockState {
  * Attempt to acquire a lock on a .meta directory.
  *
  * @param metaPath - Absolute path to the .meta directory.
- * @returns True if lock was acquired, false if already locked (non-stale).
+ * @returns True if lock was acquired; false if already locked (non-stale)
+ *   or held by a holder in this process that has not released it.
  */
 export function acquireLock(metaPath: string): boolean {
   const state = readLockState(metaPath);
@@ -166,6 +167,8 @@ export function cleanupStaleLocks(
   logger?: { warn: (obj: Record<string, unknown>, msg: string) => void },
 ): void {
   for (const metaPath of metaPaths) {
+    // A holder in this process took it after start-up: not left over.
+    if (isHeldInProcess(metaPath)) continue;
     const state = readLockState(metaPath);
     if (!state.exists) continue;
 

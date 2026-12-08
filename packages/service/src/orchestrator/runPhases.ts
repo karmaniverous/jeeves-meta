@@ -90,7 +90,7 @@ export async function lockForSequence(
       'Meta stayed locked by this service past the wait; sequence ended',
     );
   if (result === 'aborted')
-    deps.logger.info(log, 'Sequence aborted before its next phase');
+    deps.logger.info(log, 'Sequence aborted while waiting for the lock');
   return result;
 }
 
@@ -232,7 +232,7 @@ export async function runPhases(
     if (!phase || !result) {
       stopped = deps.signal?.aborted ? 'aborted' : 'owesNothing';
       if (stopped === 'aborted')
-        deps.logger.info(log, 'Sequence aborted before its next phase');
+        deps.logger.info(log, 'Sequence aborted as its lock was taken');
       else if (phases.length === 0)
         deps.logger.info(log, 'Meta owes no phase once locked; sequence ended');
       break;

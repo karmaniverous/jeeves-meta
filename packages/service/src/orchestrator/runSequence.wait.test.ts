@@ -20,7 +20,7 @@ let f: SequenceFixture;
 
 /** This process holds the lock; `then` runs, and the lock goes, later. */
 function holdInProcess(then: () => void = () => undefined, ms = 150): void {
-  acquireLock(f.metaPath);
+  expect(acquireLock(f.metaPath)).toBe(true);
   setTimeout(() => {
     then();
     releaseLock(f.metaPath);
@@ -94,7 +94,7 @@ describe('waiting for a lock this service holds', () => {
     expect(f.stored()._error).toBeUndefined();
     expect(f.logger.info).toHaveBeenCalledWith(
       expect.objectContaining({ path: f.metaPath }),
-      'Sequence aborted before its next phase',
+      'Sequence aborted while waiting for the lock',
     );
   });
 
