@@ -3,8 +3,10 @@
  * 273(d), 275(a,c)). With a path: 404 when no `.meta/meta.json` exists;
  * otherwise change detection, persisted, then the owed-phase rule, and a
  * rejected meta has its rejection lifted. Without a path: the selection
- * function, its Tier 2 pass persisted and time-bounded. Either way the
- * meta is queued with origin `manual`.
+ * function, its Tier 2 pass persisted and time-bounded, skipping metas a
+ * sequence holds. Either way the meta is queued with origin `manual`. A
+ * path a sequence holds answers `alreadyQueued` and persists nothing
+ * (Decision 242).
  *
  * @module routes/synthesize
  */
@@ -24,7 +26,9 @@ import {
   derivePhaseState,
   isRejected,
   liftedPhaseState,
+  resolvePhaseState,
 } from '../phaseState/index.js';
+import { readMetaJson } from '../readMetaJson.js';
 import { inspectMeta, persistInspection } from '../scheduler/inspect.js';
 import { selectNext } from '../scheduler/selectNext.js';
 import type { MetaJson } from '../schema/index.js';
@@ -74,6 +78,22 @@ async function detectTargeted(
 }
 
 /**
+ * The phase a meta owes by the rule over its stored state, or null when it
+ * cannot be read. Reads only.
+ */
+async function storedOwedPhase(
+  metaDir: string,
+  deps: RouteDeps,
+): Promise<PhaseName | null> {
+  try {
+    return resolvePhaseState(await readMetaJson(metaDir), deps.config)
+      .owedPhase;
+  } catch {
+    return null;
+  }
+}
+
+/**
  * The `synthesize` handler.
  *
  * @param deps - Route dependencies.
@@ -93,6 +113,20 @@ export function createSynthesizeHandlers(
         // "A known meta" is a meta.json on disk (Decision 251(a)).
         if (!existsSync(join(targetPath, 'meta.json'))) {
           throw new MetaNotFound(capArg(body.path));
+        }
+
+        // A sequence holds it: persist nothing (Decisions 242, 250).
+        if (queue.guard.has(targetPath)) {
+          return {
+            status: 202,
+            body: {
+              status: 'queued',
+              path: targetPath,
+              owedPhase: await storedOwedPhase(targetPath, deps),
+              queuePosition: 0,
+              alreadyQueued: true,
+            },
+          } as const;
         }
 
         let found: Targeted = { owedPhase: null };
@@ -146,7 +180,7 @@ export function createSynthesizeHandlers(
       const { winner, wrote } = await selectNext(
         result.entries,
         { config, watcher, logger },
-        { deadline },
+        { deadline, isGuarded: (path) => queue.guard.has(path) },
       );
       if (wrote) cache.invalidate();
       if (!winner) {

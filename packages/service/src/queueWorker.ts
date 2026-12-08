@@ -56,6 +56,8 @@ export function createSynthesizeFn(
     const startMs = Date.now();
     // Strip .meta suffix for human-readable progress reporting
     const ownerPath = path.replace(/\/?\.meta\/?$/, '');
+    // Held for the whole orchestration (Decision 242).
+    queue.guard.enter(path);
 
     try {
       // Track whether synthesis_start has been emitted (deferred until
@@ -132,6 +134,8 @@ export function createSynthesizeFn(
         error: message,
       });
       throw err;
+    } finally {
+      queue.guard.leave(path);
     }
   };
 }

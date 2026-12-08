@@ -13,6 +13,7 @@
 import type { Logger } from 'pino';
 
 import type { PhaseName } from '../schema/meta.js';
+import { normQueuePath, SequenceGuard } from './sequenceGuard.js';
 
 /**
  * Where a queue entry came from: the scheduler's tick, or a manual trigger
@@ -48,11 +49,6 @@ export interface QueueState {
 
 const DEPTH_WARNING_THRESHOLD = 3;
 
-/** Strip trailing .meta suffix for consistent path comparison. */
-function normQueuePath(p: string): string {
-  return p.endsWith('.meta') ? p.slice(0, -5).replace(/[/\\]$/, '') : p;
-}
-
 /**
  * Synthesis queue.
  *
@@ -65,6 +61,8 @@ export class SynthesisQueue {
   private processing = false;
   private logger: Logger;
   private onEnqueueCallback: (() => void) | null = null;
+  /** The paths a sequence is running on (Decision 242). */
+  readonly guard = new SequenceGuard();
 
   constructor(logger: Logger) {
     this.logger = logger;
@@ -79,9 +77,9 @@ export class SynthesisQueue {
 
   /**
    * Add an entry to the queue.
-   * Deduped by path. Returns position and whether already queued. When a
-   * queued path is enqueued again, `manual` wins over `scheduled`
-   * (Decision 282(g)).
+   * Deduped by path, against the queue and the sequence guard (Decision
+   * 256). Returns position and whether already queued. When a queued path
+   * is enqueued again, `manual` wins over `scheduled` (Decision 282(g)).
    *
    * @param path - The meta path.
    * @param origin - Where the entry comes from (default `scheduled`).
@@ -89,13 +87,8 @@ export class SynthesisQueue {
   enqueue(path: string, origin: QueueOrigin = 'scheduled'): EnqueueResult {
     const norm = normQueuePath(path);
 
-    // Check if currently executing
-    if (
-      this.currentPhaseItem &&
-      normQueuePath(this.currentPhaseItem.path) === norm
-    ) {
-      return { position: 0, alreadyQueued: true };
-    }
+    // A path a sequence is running on is already queued.
+    if (this.guard.has(path)) return { position: 0, alreadyQueued: true };
 
     // Check if already in queue
     const existing = this.entries.findIndex(
@@ -152,16 +145,19 @@ export class SynthesisQueue {
     return count;
   }
 
-  /** Check whether a path is in the queue or currently being synthesized. */
+  /** Check whether a path is in the queue or in a running sequence. */
   has(path: string): boolean {
     const norm = normQueuePath(path);
-    if (
-      this.currentPhaseItem &&
-      normQueuePath(this.currentPhaseItem.path) === norm
-    ) {
-      return true;
-    }
+    if (this.guard.has(path)) return true;
     return this.entries.some((e) => normQueuePath(e.path) === norm);
+  }
+
+  /**
+   * Whether a sequence is running or waiting: the sequence guard or the
+   * queue is non-empty (Decision 279(e)).
+   */
+  isProcessing(): boolean {
+    return this.guard.size > 0 || this.entries.length > 0;
   }
 
   // ── Current-item tracking ──────────────────────────────────────────

@@ -99,7 +99,7 @@ Enqueue synthesis for a specific meta or the meta the scheduler would pick next.
 
 - `path` (string, optional) — specific path, or omit for the scheduler's next pick
 
-A path with no `.meta/meta.json` fails with `META_NOT_FOUND` (404) and queues nothing. A meta rejected for repeated empty architect briefs is lifted by the trigger: its error is cleared and it is queued with `owedPhase: "architect"`.
+A path with no `.meta/meta.json` fails with `META_NOT_FOUND` (404) and queues nothing. A meta rejected for repeated empty architect briefs is lifted by the trigger: its error is cleared and it is queued with `owedPhase: "architect"`. A path whose sequence is already running answers `alreadyQueued: true` and changes nothing.
 
 **Response (path-targeted):** `{ status: "queued"|"skipped", path, owedPhase, queuePosition, alreadyQueued }` **Response (corpus-wide):** `{ status: "queued", path, owedPhase, queuePosition, alreadyQueued }`, or `{ status: "skipped", message }` when nothing is stale. Fails with `META_WATCHER_UNAVAILABLE` (503) when the watcher is unreachable.
 

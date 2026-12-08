@@ -9,6 +9,7 @@
 import type { Logger } from 'pino';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { SequenceGuard } from './queue/sequenceGuard.js';
 import type { ServiceStats } from './routes/index.js';
 
 const orchestratePhase = vi.hoisted(() => vi.fn());
@@ -17,6 +18,7 @@ vi.mock('./orchestrator/index.js', () => ({ orchestratePhase }));
 const { createSynthesizeFn } = await import('./queueWorker.js');
 
 let stats: ServiceStats;
+let guard: SequenceGuard;
 const invalidate = vi.fn();
 const resetBackoff = vi.fn();
 const report = vi.fn(() => Promise.resolve());
@@ -26,7 +28,7 @@ function worker() {
     config: {} as never,
     executor: {} as never,
     watcher: {} as never,
-    queue: { setCurrentPhase: vi.fn() } as never,
+    queue: { setCurrentPhase: vi.fn(), guard } as never,
     stats,
     logger: { debug: vi.fn(), warn: vi.fn() } as unknown as Logger,
     progress: { report },
@@ -37,6 +39,7 @@ function worker() {
 
 beforeEach(() => {
   vi.clearAllMocks();
+  guard = new SequenceGuard();
   stats = {
     totalSyntheses: 0,
     totalTokens: 0,
@@ -47,6 +50,17 @@ beforeEach(() => {
 });
 
 describe('queue worker', () => {
+  it('holds the path in the sequence guard while it runs (Decision 242)', async () => {
+    let held = false;
+    orchestratePhase.mockImplementation(() => {
+      held = guard.has('/a');
+      return Promise.reject(new Error('boom'));
+    });
+    await expect(worker()('/a/.meta')).rejects.toThrow('boom');
+    expect(held).toBe(true);
+    expect(guard.size).toBe(0);
+  });
+
   it('refreshes the meta list when no phase ran (a settle or a bump)', async () => {
     orchestratePhase.mockResolvedValue({ executed: false });
     await worker()('/a/.meta');

@@ -213,11 +213,15 @@ export class Scheduler {
       const winner = selectPhaseCandidate(candidates, this.config.depthWeight);
 
       if (!winner) {
-        const { hit, wrote } = await scanTier2(candidates, {
-          config: this.config,
-          watcher: this.watcher,
-          logger: this.logger,
-        });
+        const { hit, wrote } = await scanTier2(
+          candidates,
+          {
+            config: this.config,
+            watcher: this.watcher,
+            logger: this.logger,
+          },
+          { isGuarded: (path) => this.queue.guard.has(path) },
+        );
         if (wrote) this.cache.invalidate();
         return hit;
       }
