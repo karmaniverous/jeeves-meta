@@ -1,7 +1,7 @@
 import type { Logger } from 'pino';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { SynthesisQueue } from './index.js';
+import { type QueueEntry, SynthesisQueue } from './index.js';
 
 function createTestLogger() {
   return {
@@ -142,25 +142,29 @@ describe('SynthesisQueue', () => {
 
   it('processQueue processes all items', async () => {
     const processed: string[] = [];
-    const synthesizeFn = (path: string) => {
-      processed.push(path);
+    const synthesizeFn = (entry: QueueEntry) => {
+      processed.push(`${entry.path}:${entry.origin}`);
       return Promise.resolve();
     };
 
     queue.enqueue('/meta/a');
-    queue.enqueue('/meta/b');
+    queue.enqueue('/meta/b', 'manual');
     queue.enqueue('/meta/c');
 
     await queue.processQueue(synthesizeFn);
 
-    expect(processed).toEqual(['/meta/a', '/meta/b', '/meta/c']);
+    expect(processed).toEqual([
+      '/meta/a:scheduled',
+      '/meta/b:manual',
+      '/meta/c:scheduled',
+    ]);
     expect(queue.depth).toBe(0);
     expect(queue.currentPhase).toBeNull();
   });
 
   it('processQueue continues after errors', async () => {
     const processed: string[] = [];
-    const synthesizeFn = (path: string) => {
+    const synthesizeFn = ({ path }: QueueEntry) => {
       if (path === '/meta/b')
         return Promise.reject(new Error('synthesis failed'));
       processed.push(path);

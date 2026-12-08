@@ -27,8 +27,8 @@ import { buildMinimalNode } from '../discovery/buildMinimalNode.js';
 import { hashText } from '../inputs/hash.js';
 import type { MetaExecutor, WatcherClient } from '../interfaces/index.js';
 import { normalizePath } from '../normalizePath.js';
-import { orchestratePhase } from '../orchestrator/orchestratePhase.js';
-import { resolvePhaseState } from '../phaseState/index.js';
+import { runSequence } from '../orchestrator/index.js';
+import { SequenceGuard } from '../queue/sequenceGuard.js';
 import { type ServiceConfig, serviceConfigSchema } from '../schema/config.js';
 import type { MetaJson } from '../schema/index.js';
 import { scanMeta } from './tier2.js';
@@ -93,20 +93,19 @@ const patch = (owner: string, fields: MetaJson): void => {
   write(owner, { ...read(owner), ...fields });
 };
 
-/** Run every phase the meta owes, as the queue would. */
+/** Run the meta's sequence, as the queue would. */
 async function rebuild(owner: string): Promise<string[]> {
-  const ran: string[] = [];
-  for (let i = 0; i < 4; i++) {
-    if (!resolvePhaseState(read(owner), config).owedPhase) break;
-    const result = await orchestratePhase(
+  const result = await runSequence(
+    { path: metaPath(owner), origin: 'scheduled' },
+    {
       config,
       executor,
       watcher,
-      metaPath(owner),
-    );
-    if (result.phase) ran.push(result.phase);
-  }
-  return ran;
+      guard: new SequenceGuard(),
+      logger: console,
+    },
+  );
+  return result.phases.map((p) => p.phase);
 }
 
 /** One Tier 2 scan of a meta, persisting what it finds. */

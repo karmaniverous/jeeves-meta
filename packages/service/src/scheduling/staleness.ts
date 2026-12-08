@@ -1,45 +1,10 @@
 /**
- * Staleness detection via watcher walk.
- *
- * A meta is stale when any watched file in its scope was modified after
- * `_generatedAt`.
+ * Staleness scores for display: the bound on a never-synthesized meta's
+ * staleness and the normalized score. Pure. Edit detection is change
+ * detection's (`phaseState/detectChanges`, Decision 245).
  *
  * @module scheduling/staleness
  */
-
-import { escapeGlob } from '../escapeGlob.js';
-import type { WatcherClient } from '../interfaces/index.js';
-import { hasModifiedAfter } from '../mtimeFilter.js';
-import type { MetaJson } from '../schema/index.js';
-
-/**
- * Check if a meta is stale.
- *
- * Uses watcher `/walk` to enumerate watched files under the scope prefix,
- * then applies a local mtime check (fast) to detect any modifications since
- * `_generatedAt`. Short-circuits on first match.
- *
- * @param scopePrefix - Path prefix for this meta's scope.
- * @param meta - Current meta.json content.
- * @param watcher - WatcherClient instance.
- * @returns True if any file in scope was modified after `_generatedAt`.
- */
-export async function isStale(
-  scopePrefix: string,
-  meta: MetaJson,
-  watcher: WatcherClient,
-): Promise<boolean> {
-  if (!meta._generatedAt) return true; // Never synthesized = stale
-
-  const files = await watcher.walk([`${escapeGlob(scopePrefix)}/**`]);
-
-  // Exclude .meta/ subtree — synthesis outputs must not trigger staleness.
-  // Handle both forward and back slashes for cross-platform compatibility.
-  const metaSep = /[/\\]\.meta(?:[/\\]|$)/;
-  const filtered = files.filter((f) => !metaSep.test(f));
-
-  return hasModifiedAfter(filtered, new Date(meta._generatedAt).getTime());
-}
 
 /** Maximum staleness for never-synthesized metas (1 year in seconds). */
 export const MAX_STALENESS_SECONDS = 365 * 86_400;

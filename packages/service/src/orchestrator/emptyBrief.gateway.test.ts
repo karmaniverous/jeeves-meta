@@ -14,20 +14,26 @@ vi.mock('@karmaniverous/jeeves', async (importOriginal) => ({
   sleepAsync: () => new Promise<void>((r) => setTimeout(r, 0)),
 }));
 
+import type { ServiceConfig } from '../schema/config.js';
 import {
   makePhaseHarness,
   PHASE_CONFIG,
   type PhaseHarness,
   spawnedPhases,
 } from '../test/phaseHarness.js';
-import type { PhaseConfig } from './phaseCommon.js';
 
 let h: PhaseHarness;
 
-/** One orchestration against a gateway that writes `output`. */
-const run = (output: string, config: PhaseConfig = PHASE_CONFIG) =>
+/**
+ * One sequence against a gateway that writes `output`, or each of
+ * `output` in turn.
+ */
+const run = (output: string | string[], config: ServiceConfig = PHASE_CONFIG) =>
   h.run(
-    { output, session: () => ({ status: 'done', totalTokens: 42 }) },
+    {
+      ...(typeof output === 'string' ? { output } : { outputs: output }),
+      session: () => ({ status: 'done', totalTokens: 42 }),
+    },
     { config },
   );
 
@@ -43,7 +49,7 @@ describe('an empty architect brief', () => {
   it('fails EMPTY_BRIEF, records _emptyBrief and the attempt, stores no brief', async () => {
     const { result } = await run(' \n\t ');
 
-    expect(result.phaseResult?.error?.code).toBe('EMPTY_BRIEF');
+    expect(result.phases[0]?.result.error?.code).toBe('EMPTY_BRIEF');
     const meta = h.stored();
     expect(meta._builder).toBeUndefined();
     expect(meta._phaseState?.architect).toBe('failed');
@@ -75,7 +81,7 @@ describe('an empty architect brief', () => {
 
     // Rejected: owes nothing, so nothing is spawned; the builder never ran.
     const third = await run('A brief', config);
-    expect(third.result.executed).toBe(false);
+    expect(third.result.outcome).toBe('owesNothing');
     expect(spawnedPhases(third.gateway)).toEqual([]);
   });
 
@@ -91,10 +97,15 @@ describe('an empty architect brief', () => {
     await run('');
     expect(h.stored()._emptyBrief).toBeDefined();
 
-    const { gateway, result } = await run('A real brief');
-    expect(spawnedPhases(gateway)).toEqual(['ARCHITECT']);
+    const { gateway, result } = await run([
+      'A real brief',
+      '{"_content":"built"}',
+      'feedback',
+    ]);
+    // The sequence goes on to build from the brief.
+    expect(spawnedPhases(gateway)).toEqual(['ARCHITECT', 'BUILDER', 'CRITIC']);
     // The returned meta drops the keys too, not only the file.
-    const updated = result.phaseResult?.updatedMeta ?? {};
+    const updated = result.phases[0]?.result.updatedMeta ?? {};
     expect('_emptyBrief' in updated || '_error' in updated).toBe(false);
     const meta = h.stored();
     expect(meta._builder).toBe('A real brief');

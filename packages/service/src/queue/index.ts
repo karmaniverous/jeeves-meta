@@ -202,10 +202,10 @@ export class SynthesisQueue {
    * Re-entry is prevented: if already processing, the call returns
    * immediately. Errors are logged and do not block subsequent items.
    *
-   * @param synthesizeFn - Async function that performs synthesis for a path.
+   * @param synthesizeFn - Async function that runs one entry's sequence.
    */
   async processQueue(
-    synthesizeFn: (path: string) => Promise<void>,
+    synthesizeFn: (entry: QueueEntry) => Promise<void>,
   ): Promise<void> {
     if (this.processing) return;
 
@@ -215,7 +215,7 @@ export class SynthesisQueue {
       let next = this.dequeue();
       while (next) {
         try {
-          await synthesizeFn(next.path);
+          await synthesizeFn(next);
         } catch (err) {
           this.logger.error({ path: next.path, err }, 'Synthesis failed');
         }

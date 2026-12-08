@@ -1,7 +1,7 @@
 /**
- * A meta on disk run through `orchestratePhase` with the real executor and
- * a fake gateway: the harness of the phase tests "against a fake gateway"
- * (Decision 266(c)). Test-only; callers mock `sleepAsync`.
+ * A meta on disk run through the sequence runner with the real executor
+ * and a fake gateway: the harness of the phase tests "against a fake
+ * gateway" (Decision 266(c)). Test-only; callers mock `sleepAsync`.
  *
  * @module test/phaseHarness
  */
@@ -22,9 +22,12 @@ import { GatewayExecutor } from '../executor/index.js';
 import type { WatcherClient } from '../interfaces/index.js';
 import type { MinimalLogger } from '../logger/index.js';
 import { normalizePath } from '../normalizePath.js';
-import { orchestratePhase } from '../orchestrator/orchestratePhase.js';
-import type { PhaseConfig } from '../orchestrator/phaseCommon.js';
+import { runSequence } from '../orchestrator/index.js';
+import type { SequenceResult } from '../orchestrator/sequenceTypes.js';
 import type { ProgressEvent } from '../progress/index.js';
+import type { QueueOrigin } from '../queue/index.js';
+import { SequenceGuard } from '../queue/sequenceGuard.js';
+import { type ServiceConfig, serviceConfigSchema } from '../schema/config.js';
 import type { MetaJson } from '../schema/index.js';
 import {
   type FakeGateway,
@@ -32,17 +35,18 @@ import {
   installFakeGateway,
 } from './fakeGateway.js';
 
-/** A phase config with core defaults. */
-export const PHASE_CONFIG: PhaseConfig = {
+/** A service config with the schema's defaults. */
+export const PHASE_CONFIG: ServiceConfig = serviceConfigSchema.parse({
   watcherUrl: 'http://localhost:3456',
   gatewayUrl: 'http://127.0.0.1:18789',
-  architectEvery: 10,
-  depthWeight: 0.5,
-  maxArchive: 20,
-  maxLines: 500,
-  thinking: 'low',
-  skipUnchanged: true,
   metaProperty: { _meta: 'current' },
+});
+
+const silentLogger: MinimalLogger = {
+  debug: () => undefined,
+  info: () => undefined,
+  warn: () => undefined,
+  error: () => undefined,
 };
 
 /** The phases the gateway was asked to spawn, by task header. */
@@ -53,10 +57,12 @@ export const spawnedPhases = (gateway: FakeGateway) =>
 
 /** What one run takes besides the gateway script. */
 export interface HarnessRunOptions {
-  /** The phase config. Default {@link PHASE_CONFIG}. */
-  config?: PhaseConfig;
-  /** A logger for the orchestration. */
+  /** The service config. Default {@link PHASE_CONFIG}. */
+  config?: ServiceConfig;
+  /** A logger for the sequence. */
   logger?: MinimalLogger;
+  /** The queue entry's origin. Default `scheduled`. */
+  origin?: QueueOrigin;
   /** A progress callback. */
   onProgress?: (event: ProgressEvent) => void;
 }
@@ -69,14 +75,11 @@ export interface PhaseHarness {
   stored: () => MetaJson;
   /** Replace the stored `meta.json`. */
   write: (meta: MetaJson) => void;
-  /** Orchestrate the meta once against a gateway running `script`. */
+  /** Run the meta's sequence against a gateway running `script`. */
   run: (
     script: FakeGatewayScript,
     options?: HarnessRunOptions,
-  ) => Promise<{
-    gateway: FakeGateway;
-    result: Awaited<ReturnType<typeof orchestratePhase>>;
-  }>;
+  ) => Promise<{ gateway: FakeGateway; result: SequenceResult }>;
   /** Remove the directory and the fetch stub. */
   cleanup: () => void;
 }
@@ -111,13 +114,16 @@ export function makePhaseHarness(): PhaseHarness {
     },
     run: async (script, options = {}) => {
       const gateway = installFakeGateway(script);
-      const result = await orchestratePhase(
-        options.config ?? PHASE_CONFIG,
-        executor,
-        watcher,
-        `${owner}/.meta`,
-        options.onProgress,
-        options.logger,
+      const result = await runSequence(
+        { path: `${owner}/.meta`, origin: options.origin ?? 'scheduled' },
+        {
+          config: options.config ?? PHASE_CONFIG,
+          executor,
+          watcher,
+          guard: new SequenceGuard(),
+          logger: options.logger ?? silentLogger,
+          onProgress: options.onProgress,
+        },
       );
       return { gateway, result };
     },

@@ -1,7 +1,7 @@
 /**
- * Orchestrator module — the main synthesis cycle.
+ * Orchestrator module: the sequence runner and its phases.
  *
  * @module orchestrator
  */
 
-export { orchestratePhase } from './orchestratePhase.js';
+export { runSequence } from './runSequence.js';

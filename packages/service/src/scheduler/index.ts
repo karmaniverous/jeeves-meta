@@ -43,6 +43,8 @@ export class Scheduler {
   private readonly cache: MetaCache;
   private registrar: RuleRegistrar | null = null;
   private currentExpression: string;
+  /** A picked path that owed nothing, skipped on the next tick (227). */
+  private skipPath: string | null = null;
 
   constructor(
     config: ServiceConfig,
@@ -106,6 +108,16 @@ export class Scheduler {
       this.logger.debug('Backoff reset after successful phase execution');
     }
     this.backoffMultiplier = 1;
+  }
+
+  /**
+   * Skip a meta path on the next tick only: a scheduled pick that owed no
+   * phase (Decision 227). In memory; nothing is persisted.
+   *
+   * @param metaPath - The meta's `.meta` path.
+   */
+  skipNextTick(metaPath: string): void {
+    this.skipPath = metaPath;
   }
 
   /** Whether the scheduler is currently running. */
@@ -204,9 +216,11 @@ export class Scheduler {
   private async discoverNextPhase(): Promise<TickCandidate | null> {
     try {
       const result = await this.cache.get(this.config, this.watcher);
+      const skip = this.skipPath;
+      this.skipPath = null;
 
       const candidates = buildPhaseCandidates(
-        result.entries,
+        result.entries.filter((e) => e.node.metaPath !== skip),
         this.config.architectEvery,
       );
 

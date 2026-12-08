@@ -44,7 +44,7 @@ describe('NO_OUTPUT', () => {
     });
     const { result } = await h.run(silent);
 
-    expect(result.phaseResult?.error?.code).toBe('NO_OUTPUT');
+    expect(result.phases[0]?.result.error?.code).toBe('NO_OUTPUT');
     const meta = h.stored();
     expect(meta._error).toMatchObject({ step: 'architect', code: 'NO_OUTPUT' });
     // Neither counted nor reset, and with emptyBriefRetries 3 not rejected.

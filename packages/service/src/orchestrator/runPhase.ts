@@ -6,11 +6,7 @@
  * @module orchestrator/runPhase
  */
 
-export {
-  persistPhaseState,
-  type PhaseConfig,
-  type PhaseResult,
-} from './phaseCommon.js';
+export { persistPhaseState } from './phaseCommon.js';
 export { runArchitect } from './runArchitect.js';
 export { runBuilder } from './runBuilder.js';
 export { runCritic } from './runCritic.js';

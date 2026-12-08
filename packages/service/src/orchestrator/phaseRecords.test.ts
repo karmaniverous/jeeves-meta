@@ -46,6 +46,7 @@ const config: PhaseConfig = {
   metaProperty: { _meta: 'current' },
   metaArchiveProperty: { _meta: 'archive' },
   defaultSteer: 'everyone',
+  emptyBriefRetries: 3,
 };
 
 const architectOwed: PhaseState = {

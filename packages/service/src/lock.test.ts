@@ -8,7 +8,9 @@ import {
   acquireLock,
   cleanupStaleLocks,
   isLocked,
+  isLockedElsewhere,
   releaseLock,
+  takeLock,
 } from './lock.js';
 
 const testRoot = join(tmpdir(), `jeeves-meta-lock-${Date.now().toString()}`);
@@ -136,5 +138,44 @@ describe('cleanupStaleLocks', () => {
     const logger = { warn: vi.fn() };
     cleanupStaleLocks([metaPath], logger);
     expect(logger.warn).not.toHaveBeenCalled();
+  });
+});
+
+describe('isLockedElsewhere and takeLock (Decision 275(d))', () => {
+  // A path no other test has locked.
+  const own = join(testRoot, 'own', '.meta');
+  beforeEach(() => {
+    mkdirSync(own, { recursive: true });
+  });
+
+  const foreign = () => {
+    writeFileSync(
+      join(own, '.lock'),
+      JSON.stringify({ _lockPid: 1, _lockStartedAt: new Date().toISOString() }),
+    );
+  };
+
+  it('is true only for an active lock this process did not take', () => {
+    expect(isLockedElsewhere(own)).toBe(false);
+    foreign();
+    expect(isLockedElsewhere(own)).toBe(true);
+    takeLock(own);
+    expect(isLocked(own)).toBe(true);
+    expect(isLockedElsewhere(own)).toBe(false);
+    releaseLock(own);
+    foreign();
+    expect(isLockedElsewhere(own)).toBe(true);
+  });
+
+  it('counts a lock acquired here as this process’s', () => {
+    expect(acquireLock(own)).toBe(true);
+    expect(isLockedElsewhere(own)).toBe(false);
+    expect(acquireLock(own)).toBe(false);
+    releaseLock(own);
+  });
+
+  it('is false for a staged lock', () => {
+    writeFileSync(join(own, '.lock'), JSON.stringify({ _id: 'x' }));
+    expect(isLockedElsewhere(own)).toBe(false);
   });
 });

@@ -28,11 +28,12 @@ import type {
 import type { BuilderDecline } from './parseOutput.js';
 
 /**
- * Config a phase reads: core config plus the service's `defaultSteer` and
- * `emptyBriefRetries` (absent: the schema's default).
+ * Config a phase reads: core config plus the service's `emptyBriefRetries`
+ * and optional `defaultSteer` (Decision 251(h)).
  */
 export type PhaseConfig = MetaConfig &
-  Partial<Pick<ServiceConfig, 'defaultSteer' | 'emptyBriefRetries'>>;
+  Pick<ServiceConfig, 'emptyBriefRetries'> &
+  Partial<Pick<ServiceConfig, 'defaultSteer'>>;
 
 /** Callback for synthesis progress events. */
 export type ProgressCallback = (event: ProgressEvent) => void | Promise<void>;
@@ -47,7 +48,10 @@ export interface PhaseResult {
   updatedMeta?: MetaJson;
   /** Error if the phase failed. */
   error?: MetaError;
-  /** Whether the full cycle is now complete (all phases fresh). */
+  /**
+   * Whether the phase completed the cycle (a critic success leaving every
+   * phase fresh, or a declined build); the runner counts and archives it.
+   */
   cycleComplete?: boolean;
   /** The builder declined, and why (Decision 235). */
   declined?: BuilderDecline;

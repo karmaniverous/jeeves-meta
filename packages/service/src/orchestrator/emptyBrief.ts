@@ -8,7 +8,6 @@
  */
 
 import { EMPTY_BRIEF_REJECTED } from '../phaseState/index.js';
-import { DEFAULT_EMPTY_BRIEF_RETRIES } from '../schema/config.js';
 import type { MetaError, MetaJson } from '../schema/index.js';
 
 /** The `_error.code` of an empty brief while the meta is retrying. */
@@ -46,7 +45,7 @@ export function emptyBriefFailure(
   meta: MetaJson,
   outputChars: number,
   tokens: number | undefined,
-  retries = DEFAULT_EMPTY_BRIEF_RETRIES,
+  retries: number,
 ): EmptyBriefFailure {
   const attempts = (meta._emptyBrief?.attempts ?? 0) + 1;
   const rejected = attempts >= retries;

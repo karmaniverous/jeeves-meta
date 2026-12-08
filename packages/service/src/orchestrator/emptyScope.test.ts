@@ -59,10 +59,10 @@ describe('isEmptyScope', () => {
     expect(isEmptyScope([], node, meta)).toBe(true);
   });
 
-  it('returns false when meta has prior _content', () => {
+  it('returns true when meta has prior _content (Decision 265(c))', () => {
     const node = makeNode();
     const meta: MetaJson = { _content: '# Previous synthesis' };
-    expect(isEmptyScope([], node, meta)).toBe(false);
+    expect(isEmptyScope([], node, meta)).toBe(true);
   });
 
   it('returns true when _crossRefs is undefined', () => {

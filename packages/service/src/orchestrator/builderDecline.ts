@@ -66,16 +66,14 @@ export function declinedPhaseState(ps: PhaseState): PhaseState {
 
 /**
  * What a decline writes besides the phase state and its records: `_content`
- * and the builder's other outputs stay; `_generatedAt` is bumped and the
- * cycle counted (Decision 239). Nothing is archived.
+ * and the builder's other outputs stay; `_generatedAt` is bumped. The
+ * runner counts the cycle and archives nothing (Decision 239).
  *
- * @param meta - The meta as read before the build.
  * @returns The updates to merge.
  */
-export function declineUpdates(meta: MetaJson): Partial<MetaJson> {
+export function declineUpdates(): Partial<MetaJson> {
   return {
     _generatedAt: new Date().toISOString(),
-    _synthesisCount: (meta._synthesisCount ?? 0) + 1,
     _error: undefined,
   };
 }

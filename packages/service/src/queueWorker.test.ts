@@ -1,7 +1,8 @@
 /**
- * Tests for the queue worker: the cached meta list is refreshed after
- * every orchestration, a phase run or not (#248, Decision 237), and the
- * stats follow the result.
+ * Tests for the queue worker: each entry runs through the sequence runner
+ * with its origin; `queue.current` follows the running phase; the cached
+ * meta list is refreshed after every sequence (#248, Decision 237); the
+ * stats and backoff follow the result.
  *
  * @module queueWorker.test
  */
@@ -9,37 +10,56 @@
 import type { Logger } from 'pino';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { SequenceGuard } from './queue/sequenceGuard.js';
+import type { SequenceDeps } from './orchestrator/sequenceTypes.js';
+import { SynthesisQueue } from './queue/index.js';
 import type { ServiceStats } from './routes/index.js';
 
-const orchestratePhase = vi.hoisted(() => vi.fn());
-vi.mock('./orchestrator/index.js', () => ({ orchestratePhase }));
+const runSequence = vi.hoisted(() => vi.fn());
+vi.mock('./orchestrator/index.js', () => ({ runSequence }));
 
 const { createSynthesizeFn } = await import('./queueWorker.js');
 
 let stats: ServiceStats;
-let guard: SequenceGuard;
+let queue: SynthesisQueue;
+const logger = { debug: vi.fn(), warn: vi.fn() } as unknown as Logger;
 const invalidate = vi.fn();
 const resetBackoff = vi.fn();
+const skipNextTick = vi.fn();
 const report = vi.fn(() => Promise.resolve());
+const entry = {
+  path: '/a/.meta',
+  origin: 'manual' as const,
+  enqueuedAt: '2026-01-01T00:00:00.000Z',
+};
 
 function worker() {
   return createSynthesizeFn({
     config: {} as never,
     executor: {} as never,
     watcher: {} as never,
-    queue: { setCurrentPhase: vi.fn(), guard } as never,
+    queue,
     stats,
-    logger: { debug: vi.fn(), warn: vi.fn() } as unknown as Logger,
+    logger,
     progress: { report },
     cache: { invalidate },
-    scheduler: { resetBackoff },
+    scheduler: { resetBackoff, skipNextTick },
   });
 }
 
+const ran = (...errors: Array<string | undefined>) => ({
+  outcome: 'ran',
+  phases: errors.map((message) => ({
+    phase: 'builder',
+    result: message ? { error: { step: 'builder', message } } : {},
+  })),
+  ...(errors.at(-1)
+    ? { error: { step: 'builder', message: errors.at(-1) } }
+    : {}),
+});
+
 beforeEach(() => {
   vi.clearAllMocks();
-  guard = new SequenceGuard();
+  queue = new SynthesisQueue(logger);
   stats = {
     totalSyntheses: 0,
     totalTokens: 0,
@@ -50,40 +70,66 @@ beforeEach(() => {
 });
 
 describe('queue worker', () => {
-  it('holds the path in the sequence guard while it runs (Decision 242)', async () => {
-    let held = false;
-    orchestratePhase.mockImplementation(() => {
-      held = guard.has('/a');
-      return Promise.reject(new Error('boom'));
+  it('runs the entry with its origin, wiring queue.current and the skip', async () => {
+    runSequence.mockImplementation(async (_e: unknown, deps: SequenceDeps) => {
+      deps.onPhaseStart?.('critic');
+      deps.skipNextTick?.('/b/.meta');
+      await deps.onProgress?.({
+        type: 'phase_complete',
+        path: '/a',
+        tokens: 7,
+      });
+      return { outcome: 'owesNothing', phases: [] };
     });
-    await expect(worker()('/a/.meta')).rejects.toThrow('boom');
-    expect(held).toBe(true);
-    expect(guard.size).toBe(0);
+    await worker()(entry);
+    expect(runSequence).toHaveBeenCalledWith(
+      { ...entry },
+      expect.objectContaining({ guard: queue.guard }),
+    );
+    expect(queue.currentPhase).toMatchObject({ path: '/a', phase: 'critic' });
+    expect(skipNextTick).toHaveBeenCalledWith('/b/.meta');
+    expect(stats.totalTokens).toBe(7);
+    expect(report).toHaveBeenCalledTimes(1);
   });
 
-  it('refreshes the meta list when no phase ran (a settle or a bump)', async () => {
-    orchestratePhase.mockResolvedValue({ executed: false });
-    await worker()('/a/.meta');
+  it('refreshes the meta list when no phase ran (a settle or a lift)', async () => {
+    runSequence.mockResolvedValue({ outcome: 'settled', phases: [] });
+    await worker()(entry);
     expect(invalidate).toHaveBeenCalledTimes(1);
     expect(stats.totalSyntheses).toBe(0);
+    expect(resetBackoff).not.toHaveBeenCalled();
   });
 
-  it('refreshes the meta list and counts a phase that ran', async () => {
-    orchestratePhase.mockResolvedValue({ executed: true, phaseResult: {} });
-    await worker()('/a/.meta');
+  it('refreshes the meta list and resets backoff after a phase succeeds', async () => {
+    runSequence.mockResolvedValue(ran(undefined, 'boom'));
+    await worker()(entry);
     expect(invalidate).toHaveBeenCalledTimes(1);
-    expect(stats.totalSyntheses).toBe(1);
     expect(resetBackoff).toHaveBeenCalledTimes(1);
+    expect(stats.totalErrors).toBe(1);
+    expect(report).toHaveBeenCalledWith({
+      type: 'error',
+      path: '/a',
+      phase: 'builder',
+      error: 'boom',
+    });
   });
 
   it('counts a failed phase as an error, without resetting backoff', async () => {
-    orchestratePhase.mockResolvedValue({
-      executed: true,
-      phaseResult: { error: { step: 'builder', message: 'boom' } },
-    });
-    await worker()('/a/.meta');
-    expect(invalidate).toHaveBeenCalledTimes(1);
+    runSequence.mockResolvedValue(ran('boom'));
+    await worker()(entry);
     expect(stats.totalErrors).toBe(1);
     expect(resetBackoff).not.toHaveBeenCalled();
+  });
+
+  it('reports and rethrows a sequence that throws', async () => {
+    runSequence.mockRejectedValue(new Error('unreadable'));
+    await expect(worker()(entry)).rejects.toThrow('unreadable');
+    expect(invalidate).toHaveBeenCalledTimes(1);
+    expect(stats.totalErrors).toBe(1);
+    expect(report).toHaveBeenCalledWith({
+      type: 'error',
+      path: '/a',
+      error: 'unreadable',
+    });
   });
 });
