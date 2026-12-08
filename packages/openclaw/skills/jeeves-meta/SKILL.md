@@ -10,7 +10,7 @@ description: >
 
 jeeves-meta is the Jeeves platform's knowledge synthesis engine. It discovers `.meta/` directories via the watcher's filesystem walk endpoint (`POST /walk`), gathers context from co-located source files, and uses a three-step LLM process (architect, builder, critic) to produce structured synthesis artifacts.
 
-Each meta entity carries a **phase-state machine** (`_phaseState`) tracking the state of each phase independently: `fresh`, `stale`, `pending`, `running`, or `failed`. The scheduler picks **one phase per tick** across the entire corpus (critic > builder > architect priority), enabling surgical retries of failed phases without re-running the full pipeline.
+Each meta entity carries a **phase-state machine** (`_phaseState`) tracking the state of each phase independently: `fresh`, `stale`, `pending`, `running`, or `failed`. The scheduler picks **one meta per tick** across the entire corpus (by the phase it owes: critic > builder > architect priority) and runs every phase it owes back to back, a full cycle. A sequence stops at its first failure, and only the failed phase is retried on a later tick, so a failure never re-runs the full pipeline.
 
 **Requires:** jeeves-watcher ≥ 0.10.0 (provides `POST /walk` and auto rules-reindex on registration).
 
@@ -50,7 +50,7 @@ Forecast for the next synthesis candidate: it runs change detection and the owed
 
 ### meta_trigger
 
-Enqueue a synthesis for a specific meta or the meta the scheduler would pick next. The synthesis runs asynchronously in the service queue; the tool returns immediately with the queue position. Only one phase runs per tick (the owed phase). Includes `owedPhase` in the response showing which phase will execute. A path with no `.meta/meta.json` fails with `META_NOT_FOUND` (404) and queues nothing. A meta rejected for repeated empty architect briefs is lifted by a trigger: its error is cleared and it is queued with `owedPhase: architect`.
+Enqueue a synthesis for a specific meta or the meta the scheduler would pick next. The synthesis runs asynchronously in the service queue; the tool returns immediately with the queue position. The meta runs a full cycle: every phase it owes, back to back, until it is fully fresh, a phase fails or the builder declines. Includes `owedPhase` in the response showing the first phase that will execute. A meta whose sequence is already running answers `alreadyQueued: true`. A path with no `.meta/meta.json` fails with `META_NOT_FOUND` (404) and queues nothing. A meta rejected for repeated empty architect briefs is lifted by a trigger: its error is cleared and it is queued with `owedPhase: architect`.
 
 **Parameters:**
 
@@ -581,13 +581,15 @@ The plugin no longer injects these stats into the system prompt; call `meta_stat
 
 ## Gotchas
 
-- `meta_trigger` enqueues a single phase (not all three). A full cycle requires three separate ticks (one per phase). Use `meta_detail` to check `phaseState` for progress.
+- `meta_trigger` runs a full cycle: the phases the meta owes run back to back in one sequence. Use `meta_queue` (`current`) or `meta_detail` (`phaseState`) to follow its progress.
 - A meta locked by another process is skipped: its sequence ends at `info` without running a phase.
 - A report channel whose archive has an enabled meta makes the service synthesize its own progress log, at full token cost. Disable that meta (see Progress Reporting).
 - First-run quality is lower — the feedback loop needs 2-3 cycles to calibrate.
 - Changing `metaProperty` requires both a meta service restart AND a watcher reindex. The service restart re-registers virtual rules; the reindex retags existing points.
 - Built-in architect and critic prompts ship with the package and cannot be overridden via config.
 - All prompts (built-in and per-meta `_architect`/`_critic`) are compiled as Handlebars templates. Avoid using `{{` in prompt text unless you intend template variable resolution. Escape with `\{{` for literal double-braces.
-- The synthesis queue is single-threaded with three layers: `current` (the running phase), `overrides` (explicitly triggered entries, highest priority), and `automatic` (scheduler-computed candidates). Override entries are processed before automatic candidates.
-- The scheduler uses adaptive backoff: if no stale candidates are found, it doubles the skip interval (max 4×). Backoff resets after any successful phase execution (not just full-cycle completion).
+- The synthesis queue is single-threaded with three layers: `current` (the running sequence's phase), `overrides` (explicitly triggered entries, highest priority), and `automatic` (scheduler-computed candidates). Override entries are processed before automatic candidates.
+- The scheduler uses adaptive backoff: if no stale candidates are found, it doubles the skip interval (max 4×), so at the hourly default a quiet instance checks at least every 4 hours. Backoff resets after any successful phase execution (not just full-cycle completion) and when auto-seed creates a meta.
+- A tick that fires while a sequence is running only auto-seeds, then skips; one catch-up tick runs as that sequence ends, so a sequence longer than the schedule interval costs no tick.
+- `meta_status` `stats.totalSyntheses` counts completed cycles since the service started, not phases; `totalErrors` and `totalTokens` count phases.
 - All CLI commands except `start` require the service to be running (they call the HTTP API).

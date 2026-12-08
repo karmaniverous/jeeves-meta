@@ -93,7 +93,7 @@ The `scope` object includes:
 
 ## meta_trigger
 
-Enqueue synthesis for a specific meta or the meta the scheduler would pick next.
+Enqueue synthesis for a specific meta or the meta the scheduler would pick next. The queued meta runs a full cycle: every phase it owes, back to back, until it is fully fresh, a phase fails or the builder declines. `owedPhase` names the first of them.
 
 **Parameters:**
 

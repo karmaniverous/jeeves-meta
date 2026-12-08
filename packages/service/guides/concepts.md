@@ -34,10 +34,10 @@ A decline is allowed only when `_content` exists and the brief is the one the la
 
 Each meta tracks its three phases independently via `_phaseState: { architect, builder, critic }`. Each phase can be in one of five states: `fresh`, `stale`, `pending`, `running`, or `failed`.
 
-The scheduler selects **one phase per tick** across the entire corpus, prioritizing by band (critic > builder > architect) and weighted staleness within each band. This enables:
+The scheduler selects **one meta per tick** across the entire corpus, prioritizing by the band of the phase it owes (critic > builder > architect) and weighted staleness within each band, and the sequence runner runs every phase that meta owes back to back, a full cycle ([#257](https://github.com/karmaniverous/jeeves-meta/issues/257)). A sequence stops at its first failure. This enables:
 
 - **Surgical retries** — only the failed phase reruns; upstream/downstream untouched
-- **Auto-retry** — failed phases are promoted `failed` → `pending` on each tick
+- **Auto-retry** — failed phases are promoted `failed` → `pending` on later ticks
 - **Full-cycle completion** — archive snapshot + `_synthesisCount` increment only when all three phases are `fresh`; a declined build counts the cycle but takes no snapshot
 - **Backward compatibility** — `derivePhaseState()` reconstructs the state from legacy fields on first load
 

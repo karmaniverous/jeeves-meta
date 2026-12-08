@@ -4,7 +4,7 @@ Knowledge synthesis engine for the Jeeves platform. Transforms raw data archives
 
 ## Overview
 
-jeeves-meta is an HTTP service that discovers `.meta/` directories via the jeeves-watcher filesystem walk endpoint (`POST /walk`), builds an ownership tree, and schedules synthesis using a **phase-state machine**. Each meta tracks its three phases independently, and the scheduler picks one phase per tick across the entire corpus (critic > builder > architect priority). The three phases:
+jeeves-meta is an HTTP service that discovers `.meta/` directories via the jeeves-watcher filesystem walk endpoint (`POST /walk`), builds an ownership tree, and schedules synthesis using a **phase-state machine**. Each meta tracks its three phases independently, and the scheduler picks one meta per tick across the entire corpus (by the phase it owes: critic > builder > architect priority) and runs every phase it owes back to back, a full cycle. The three phases:
 
 1. **Architect** — analyzes data shape and crafts a task brief with search strategies
 2. **Builder** — executes the brief, queries the semantic index, and produces a synthesis
@@ -28,7 +28,7 @@ Metas can declare explicit cross-references (`_crossRefs`) to other metas, formi
 ![Service Architecture](diagrams/assets/service-architecture.png)
 
 - **jeeves-meta service** runs as a standalone HTTP service (NSSM/systemd/launchd)
-- **Built-in scheduler** (croner-based) discovers stale candidates via phase-state machine and enqueues one phase per tick
+- **Built-in scheduler** (croner-based) discovers stale candidates via phase-state machine and enqueues one meta per tick, which runs a full cycle
 - **GatewayExecutor** spawns LLM sessions via the OpenClaw gateway `/tools/invoke` endpoint
 - **jeeves-watcher** provides filesystem enumeration (`POST /walk`) and hosts virtual inference rules
 - **OpenClaw plugin** calls the service through the SDK — all logic lives in the service

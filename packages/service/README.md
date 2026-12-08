@@ -6,7 +6,7 @@ HTTP service for the Jeeves knowledge synthesis engine. Provides a Fastify API, 
 
 - **Fastify HTTP API** — `/status`, `/metas`, `/metas/:path` (GET + PATCH), `/preview`, `/synthesize`, `/synthesize/abort`, `/seed`, `/unlock`, `/config`, `/config/apply`, `/queue`, `/queue/clear`
 - **Phase-state machine** — per-meta `_phaseState` tracking `{ architect, builder, critic }` × `{ fresh, stale, pending, running, failed }`
-- **Built-in scheduler** — croner-based cron with adaptive backoff; picks one phase per tick across entire corpus
+- **Built-in scheduler** — croner-based cron with adaptive backoff; picks one meta per tick across the entire corpus and runs every phase it owes, a full cycle
 - **Three-layer synthesis queue** — `current` (running phase) + `overrides` (explicit triggers) + `automatic` (scheduler candidates)
 - **Three-phase orchestration** — architect, builder, critic with surgical retry of failed phases
 - **Discovery via watcher** — filesystem-based meta discovery (no Qdrant dependency)
