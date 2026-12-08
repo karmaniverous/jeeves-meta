@@ -9,21 +9,23 @@
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import type * as Lock from '../lock.js';
+import type * as RunnerLock from '../runnerLock.js';
 import {
   makeSequenceFixture,
   type SequenceFixture,
 } from '../test/sequenceFixture.js';
 
-/** `acquireLock` fails from this call on (1-based). */
+/** `acquireRunnerLock` fails from this call on (1-based). */
 const held = vi.hoisted(() => ({ from: Infinity, calls: 0 }));
 
-vi.mock('../lock.js', async (importOriginal) => {
-  const actual = await importOriginal<typeof Lock>();
+vi.mock('../runnerLock.js', async (importOriginal) => {
+  const actual = await importOriginal<typeof RunnerLock>();
   return {
     ...actual,
-    acquireLock: (metaPath: string) =>
-      ++held.calls < held.from && actual.acquireLock(metaPath),
+    acquireRunnerLock: (metaPath: string) =>
+      ++held.calls < held.from
+        ? actual.acquireRunnerLock(metaPath)
+        : Promise.resolve(false),
   };
 });
 

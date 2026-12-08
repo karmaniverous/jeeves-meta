@@ -19,7 +19,7 @@ import {
   missingBaselines,
   readRelatedMetas,
 } from '../inputs/index.js';
-import { acquireLock, isLocked, releaseLock, resolveMetaDir } from '../lock.js';
+import { releaseLock, resolveMetaDir } from '../lock.js';
 import { normalizePath } from '../normalizePath.js';
 import {
   derivePhaseState,
@@ -29,6 +29,7 @@ import {
 } from '../phaseState/index.js';
 import type { QueueEntry } from '../queue/index.js';
 import { readMetaJson } from '../readMetaJson.js';
+import { acquireRunnerLock, isLockedByOtherProcess } from '../runnerLock.js';
 import type { MetaInputs, MetaJson } from '../schema/index.js';
 import { computeStructureHash } from '../structureHash.js';
 import { handleEmptyScope, isEmptyScope } from './emptyScope.js';
@@ -88,8 +89,9 @@ export async function runSequence(
     return ended('guarded');
   }
 
-  // The runner releases its lock after each write, so an active .lock at
-  // any check is another holder's, in this process or another (275(d)).
+  // The runner writes only under a lock it takes, and releases it after
+  // each write. Another process's lock ends the sequence; an in-process
+  // holder's (Tier 2, POST /synthesize) is waited for (275(d), Q74).
   const locked = (): SequenceResult => {
     logger.info(log, 'Meta is locked by another holder; sequence ended');
     return ended('locked');
@@ -117,7 +119,7 @@ export async function runSequence(
     const baselines = await startBaselines(meta, node, startedAt);
 
     if (lift) {
-      if (!acquireLock(metaPath)) return locked();
+      if (!(await acquireRunnerLock(metaPath))) return locked();
       try {
         meta = await persistPhaseState(
           {
@@ -142,7 +144,7 @@ export async function runSequence(
       return ended('disabled');
     }
     if (isEmptyScope(scopeFiles, node, meta)) {
-      if (!acquireLock(metaPath)) return locked();
+      if (!(await acquireRunnerLock(metaPath))) return locked();
       try {
         await handleEmptyScope(node, meta, config, structureHash, logger);
       } finally {
@@ -150,7 +152,7 @@ export async function runSequence(
       }
       return ended('settled');
     }
-    if (isLocked(metaPath)) return locked();
+    if (isLockedByOtherProcess(metaPath)) return locked();
 
     const rule = resolvePhaseState(meta, config);
     if (!rule.owedPhase) {

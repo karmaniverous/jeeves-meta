@@ -10,11 +10,12 @@
 
 import { createSnapshot, pruneArchive } from '../archive/index.js';
 import type { MetaNode } from '../discovery/types.js';
-import { acquireLock, releaseLock } from '../lock.js';
+import { releaseLock } from '../lock.js';
 import { derivePhaseState, resolvePhaseState } from '../phaseState/index.js';
 import type { ResolvedPhaseState } from '../phaseState/resolvePhaseState.js';
 import type { QueueEntry } from '../queue/index.js';
 import { readMetaJson } from '../readMetaJson.js';
+import { acquireRunnerLock } from '../runnerLock.js';
 import type { MetaInputs, MetaJson, PhaseName } from '../schema/index.js';
 import {
   type FinalizeBase,
@@ -103,7 +104,7 @@ async function writeMissingBaselines(
   deps: SequenceDeps,
 ): Promise<void> {
   const { metaPath } = node;
-  if (!baselines || !acquireLock(metaPath)) return;
+  if (!baselines || !(await acquireRunnerLock(metaPath))) return;
   try {
     const latest = await readMetaJson(metaPath);
     const inputs: MetaInputs = {
@@ -161,7 +162,7 @@ export async function runPhases(
       break;
     }
     // Another holder's lock ends the sequence (Decision 275(d)).
-    if (!acquireLock(metaPath)) {
+    if (!(await acquireRunnerLock(metaPath))) {
       deps.logger.info(log, 'Meta is locked by another holder; sequence ended');
       break;
     }

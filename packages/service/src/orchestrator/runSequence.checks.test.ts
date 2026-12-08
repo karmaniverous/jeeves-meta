@@ -148,6 +148,24 @@ describe('the runner’s checks', () => {
     expect(f.logger.warn).not.toHaveBeenCalled();
   });
 
+  it('waits for a lock this service holds, then runs (Q74)', async () => {
+    f.write(owingCritic());
+    // Tier 2 or POST /synthesize in this process holds it briefly.
+    writeFileSync(
+      `${f.metaPath}/.lock`,
+      JSON.stringify({
+        _lockPid: process.pid,
+        _lockStartedAt: new Date().toISOString(),
+      }),
+    );
+    setTimeout(() => {
+      rmSync(`${f.metaPath}/.lock`);
+    }, 150);
+    f.answer('feedback');
+    expect((await f.run()).outcome).toBe('ran');
+    expect(f.spawned()).toEqual(['CRITIC']);
+  });
+
   it('neither lifts nor settles under another holder’s lock', async () => {
     const foreign = () => {
       writeFileSync(
