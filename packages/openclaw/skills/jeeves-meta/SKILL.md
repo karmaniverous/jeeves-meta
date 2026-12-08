@@ -535,7 +535,7 @@ The plugin no longer injects these stats into the system prompt; call `meta_stat
 
 ### Synthesis stuck (locked entities)
 
-**How locking works.** Two things keep a meta from being synthesized twice at once. While a sequence runs on a meta, the service holds it in an in-memory sequence guard: a second trigger answers `alreadyQueued`, and change detection skips it. The guard lives only in the service process and ends with the sequence or the process. Separately, each phase writes `.meta/.lock` while it runs: first the service's process id and start time (the lock is then _active_), then the phase's result, staged there before it is copied to `meta.json` (the lock is then _staged_, not active). The service removes the lock when the phase ends, and removes every lock left behind at start-up. An active lock older than 30 minutes is stale and no longer counts. `locked: true` in `meta_list` and `meta_detail` means an active, non-stale lock. A sequence that finds an active lock another process wrote ends without running.
+**How locking works.** Two things keep a meta from being synthesized twice at once. While a sequence runs on a meta, the service holds it in an in-memory sequence guard: a second trigger answers `alreadyQueued`, and change detection skips it. The guard lives only in the service process and ends with the sequence or the process. Separately, each phase writes `.meta/.lock` while it runs: first the service's process id and start time (the lock is then _active_), then the phase's result, staged there before it is copied to `meta.json` (the lock is then _staged_, not active). The service removes the lock when the phase ends, and removes every lock left behind at start-up. An active lock older than 30 minutes is stale and no longer counts. `locked: true` in `meta_list` and `meta_detail` means an active, non-stale lock. The service writes `meta.json` only while it holds the lock, and releases it after each write, so a sequence that finds an active lock (another process's, or a short change-detection write in the service itself) ends without writing anything.
 
 **Symptom:** `meta_list` shows locked entities that never unlock **Cause:** A previous synthesis crashed, or another process left a `.lock` **Fix:**
 
@@ -582,7 +582,7 @@ The plugin no longer injects these stats into the system prompt; call `meta_stat
 ## Gotchas
 
 - `meta_trigger` runs a full cycle: the phases the meta owes run back to back in one sequence. Use `meta_queue` (`current`) or `meta_detail` (`phaseState`) to follow its progress.
-- A meta locked by another process is skipped: its sequence ends at `info` without running a phase.
+- A meta whose `.lock` is held by another holder is skipped: its sequence ends at `info` without running a phase, and is picked again on a later tick.
 - A report channel whose archive has an enabled meta makes the service synthesize its own progress log, at full token cost. Disable that meta (see Progress Reporting).
 - First-run quality is lower — the feedback loop needs 2-3 cycles to calibrate.
 - Changing `metaProperty` requires both a meta service restart AND a watcher reindex. The service restart re-registers virtual rules; the reindex retags existing points.

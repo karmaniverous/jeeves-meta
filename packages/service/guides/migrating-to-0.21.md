@@ -29,7 +29,7 @@ Each scheduler tick picks one meta and runs every phase it owes back to back, un
 - Progress reports are still sent per phase.
 - A meta picked by the scheduler that owes no phase when it runs (a bug) is logged at `warn` and left out of the next tick's selection.
 - A meta whose scope has become empty (no files, children or cross-refs) is settled, every phase `fresh`, even when it has `_content`, which is kept. 0.20 settled only metas that had never been synthesized.
-- A meta whose `.meta/.lock` another process holds is skipped at `info`.
+- A meta whose `.meta/.lock` another holder has is skipped at `info`, and picked again on a later tick; the sequence writes `meta.json` only while it holds the lock itself.
 
 The default schedule is hourly, so a busy instance completes about 24 cycles a day, roughly 0.20's phase throughput at every 30 minutes.
 
@@ -45,7 +45,7 @@ On SIGTERM or SIGINT the service stops the scheduler, drops queued entries, abor
 
 ## `stats` count cycles
 
-`GET /status` `stats.totalSyntheses` now counts completed cycles (a critic success, or a declined build), not executed phases, and `lastCycleDurationMs` and `lastCycleAt` describe the last sequence that completed a cycle, from its first phase to its last. `totalErrors` and `totalTokens` still count phases. Dashboards or alerts built on `totalSyntheses` see it grow two to three times more slowly.
+`GET /status` `stats.totalSyntheses` now counts completed cycles (a critic success, or a declined build), not executed phases, and `lastCycleDurationMs` and `lastCycleAt` describe the last sequence that completed a cycle, from its start (its checks included) to its end. `totalErrors` and `totalTokens` still count phases. Dashboards or alerts built on `totalSyntheses` see it grow two to three times more slowly.
 
 ## Roll-out and quiet intervals
 

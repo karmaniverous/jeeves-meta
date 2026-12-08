@@ -28,6 +28,11 @@ export interface SequenceDeps {
   guard: SequenceGuard;
   logger: MinimalLogger;
   onProgress?: PhaseProgressCallback;
+  /**
+   * Called as the sequence starts with the phase it owes first, so
+   * `queue.current` is set for the whole sequence (Decision 256).
+   */
+  onSequenceStart?: (phase: PhaseName) => void;
   /** Called as each phase is about to run (`queue.current`). */
   onPhaseStart?: (phase: PhaseName) => void;
   /** Called between phases with the phase owed next (Decision 256). */

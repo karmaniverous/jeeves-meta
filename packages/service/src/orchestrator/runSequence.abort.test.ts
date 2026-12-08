@@ -59,6 +59,24 @@ describe('an abort', () => {
     );
   });
 
+  it('during the checks is seen: queue.current is set at the start (256)', async () => {
+    f.write({
+      _phaseState: { architect: 'failed', builder: 'stale', critic: 'stale' },
+      _error: { step: 'architect', code: 'EMPTY_BRIEF_REJECTED', message: 'x' },
+    });
+    const onSequenceStart = vi.fn(() => {
+      controller.abort();
+    });
+    const result = await f.run('manual', {
+      signal: controller.signal,
+      onSequenceStart,
+    });
+    // A manual trigger lifts the rejection, so the architect comes first.
+    expect(onSequenceStart).toHaveBeenCalledWith('architect');
+    expect(result.outcome).toBe('aborted');
+    expect(f.spawn).not.toHaveBeenCalled();
+  });
+
   it('before the first phase runs nothing', async () => {
     f.write(owingBuilder);
     controller.abort();

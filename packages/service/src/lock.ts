@@ -27,9 +27,6 @@ export function resolveMetaDir(inputPath: string): string {
 }
 const STALE_TIMEOUT_MS = 30 * 60 * 1000; // 30 minutes
 
-/** The `.meta` directories whose lock this process acquired and holds. */
-const heldHere = new Set<string>();
-
 interface LockData {
   _lockPid: number;
   _lockStartedAt: string;
@@ -92,28 +89,19 @@ export function readLockState(metaPath: string): LockState {
  * @returns True if lock was acquired, false if already locked (non-stale).
  */
 export function acquireLock(metaPath: string): boolean {
-  // Active non-stale lock — cannot acquire
-  if (readLockState(metaPath).active) return false;
-  // Staged, stale, corrupt, or missing — safe to (over)write
-  takeLock(metaPath);
-  return true;
-}
+  const state = readLockState(metaPath);
 
-/**
- * Write a lock on a .meta directory whatever its state: for the sequence
- * runner, once it has checked that no other holder has it (Decision
- * 275(d)).
- *
- * @param metaPath - Absolute path to the .meta directory.
- */
-export function takeLock(metaPath: string): void {
+  // Active non-stale lock — cannot acquire
+  if (state.active) return false;
+
+  // Staged, stale, corrupt, or missing — safe to (over)write
   const lockPath = join(metaPath, LOCK_FILE);
   const lock: LockData = {
     _lockPid: process.pid,
     _lockStartedAt: new Date().toISOString(),
   };
   writeFileSync(lockPath, JSON.stringify(lock, null, 2) + '\n');
-  heldHere.add(metaPath);
+  return true;
 }
 
 /**
@@ -122,7 +110,6 @@ export function takeLock(metaPath: string): void {
  * @param metaPath - Absolute path to the .meta directory.
  */
 export function releaseLock(metaPath: string): void {
-  heldHere.delete(metaPath);
   const lockPath = join(metaPath, LOCK_FILE);
   try {
     unlinkSync(lockPath);
@@ -139,19 +126,6 @@ export function releaseLock(metaPath: string): void {
  */
 export function isLocked(metaPath: string): boolean {
   return readLockState(metaPath).active;
-}
-
-/**
- * Whether another holder has the lock: an active, non-staged `.lock` this
- * process did not write (Decision 275(d)). `lock.ts` has no liveness
- * check, so "another" means not acquired by this process and not since
- * released by it.
- *
- * @param metaPath - Absolute path to the .meta directory.
- * @returns True when the lock is active and not this process's.
- */
-export function isLockedElsewhere(metaPath: string): boolean {
-  return isLocked(metaPath) && !heldHere.has(metaPath);
 }
 
 /**

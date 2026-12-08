@@ -10,13 +10,12 @@
 
 import { createSnapshot, pruneArchive } from '../archive/index.js';
 import type { MetaNode } from '../discovery/types.js';
-import { missingBaselines, readRelatedMetas } from '../inputs/index.js';
-import { isLockedElsewhere, releaseLock, takeLock } from '../lock.js';
+import { acquireLock, releaseLock } from '../lock.js';
 import { derivePhaseState, resolvePhaseState } from '../phaseState/index.js';
 import type { ResolvedPhaseState } from '../phaseState/resolvePhaseState.js';
 import type { QueueEntry } from '../queue/index.js';
 import { readMetaJson } from '../readMetaJson.js';
-import type { MetaJson, PhaseName } from '../schema/index.js';
+import type { MetaInputs, MetaJson, PhaseName } from '../schema/index.js';
 import {
   type FinalizeBase,
   persistPhaseState,
@@ -47,6 +46,8 @@ export interface SequenceStart {
   structureHash: string;
   /** `_generatedAt` as read at sequence start (Decision 276). */
   previousBuildAt?: string;
+  /** The baselines the meta lacked at sequence start, written last. */
+  baselines?: MetaInputs;
   entry: Pick<QueueEntry, 'origin'>;
 }
 
@@ -89,20 +90,36 @@ async function completeCycle(
 }
 
 /**
- * Write the baselines a meta still lacks (Decisions 260, 269), after the
- * builder's context has been built (Decision 275(b)). Best effort: a
- * failure is logged, since the phases have already been saved.
+ * Write the baselines computed at sequence start that the meta still
+ * lacks after its phases: a phase that ran wrote its own record, which
+ * wins (Decisions 260, 269, 275(b)). Best effort: a failure is logged,
+ * since the phases have already been saved; another holder's lock skips
+ * it.
  */
 async function writeMissingBaselines(
   node: MetaNode,
   structureHash: string,
+  baselines: MetaInputs | undefined,
   deps: SequenceDeps,
 ): Promise<void> {
   const { metaPath } = node;
-  if (isLockedElsewhere(metaPath)) return;
-  takeLock(metaPath);
+  if (!baselines || !acquireLock(metaPath)) return;
   try {
-    await writeBaselines(node, structureHash, deps);
+    const latest = await readMetaJson(metaPath);
+    const inputs: MetaInputs = {
+      architect: latest._inputs?.architect ?? baselines.architect,
+      builder: latest._inputs?.builder ?? baselines.builder,
+    };
+    if (
+      inputs.architect === latest._inputs?.architect &&
+      inputs.builder === latest._inputs?.builder
+    )
+      return;
+    await persistPhaseState(
+      finalizeBase(metaPath, latest, structureHash, 'baselines', deps),
+      derivePhaseState(latest),
+      { _inputs: inputs },
+    );
   } catch (err) {
     deps.logger.warn(
       { path: metaPath, err },
@@ -111,26 +128,6 @@ async function writeMissingBaselines(
   } finally {
     releaseLock(metaPath);
   }
-}
-
-/** Read the meta and persist its missing baselines, if any. */
-async function writeBaselines(
-  node: MetaNode,
-  structureHash: string,
-  deps: SequenceDeps,
-): Promise<void> {
-  const { metaPath } = node;
-  const latest = await readMetaJson(metaPath);
-  const related = await readRelatedMetas(latest, node, {
-    changedAt: Boolean(latest._content) && !latest._inputs?.builder,
-  });
-  const baselines = missingBaselines(latest, related, new Date().toISOString());
-  if (!baselines) return;
-  await persistPhaseState(
-    finalizeBase(metaPath, latest, structureHash, 'baselines', deps),
-    derivePhaseState(latest),
-    { _inputs: baselines },
-  );
 }
 
 /**
@@ -163,12 +160,11 @@ export async function runPhases(
       aborted = true;
       break;
     }
-    // Only another holder's lock ends the sequence (Decision 275(d)).
-    if (isLockedElsewhere(metaPath)) {
+    // Another holder's lock ends the sequence (Decision 275(d)).
+    if (!acquireLock(metaPath)) {
       deps.logger.info(log, 'Meta is locked by another holder; sequence ended');
       break;
     }
-    takeLock(metaPath);
     let result: PhaseResult;
     try {
       deps.onPhaseStart?.(phase);
@@ -207,7 +203,7 @@ export async function runPhases(
     const outcome = aborted ? 'aborted' : 'locked';
     return { metaPath, outcome, phases, cycleComplete: false };
   }
-  await writeMissingBaselines(node, structureHash, deps);
+  await writeMissingBaselines(node, structureHash, start.baselines, deps);
   const last = phases[phases.length - 1].result;
   return {
     metaPath,

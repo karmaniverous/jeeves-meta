@@ -60,6 +60,9 @@ export function createSynthesizeFn(
         guard: queue.guard,
         logger,
         signal,
+        onSequenceStart: (phase) => {
+          queue.setCurrentPhase(ownerPath, phase);
+        },
         onPhaseStart: (phase) => {
           queue.setCurrentPhase(ownerPath, phase);
         },

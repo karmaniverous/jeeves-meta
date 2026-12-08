@@ -1,7 +1,8 @@
 /**
- * Tests for the sequence runner and another holder's `.lock` between
- * phases (0.21.0 Dev Plan task 39; Decisions 263, 275(d)): a lock taken by
- * another holder after the first phase ends the sequence at `info`.
+ * Tests for the sequence runner and another holder's `.lock` after its
+ * checks (0.21.0 Dev Plan task 39; Decisions 263, 275(b,d)): a lock taken
+ * between phases ends the sequence at `info`, and one taken before the
+ * baselines write skips that write.
  *
  * @module orchestrator/runSequence.lock.test
  */
@@ -14,14 +15,15 @@ import {
   type SequenceFixture,
 } from '../test/sequenceFixture.js';
 
-const elsewhere = vi.hoisted(() => ({ from: Infinity, calls: 0 }));
+/** `acquireLock` fails from this call on (1-based). */
+const held = vi.hoisted(() => ({ from: Infinity, calls: 0 }));
 
 vi.mock('../lock.js', async (importOriginal) => {
   const actual = await importOriginal<typeof Lock>();
   return {
     ...actual,
-    isLockedElsewhere: (metaPath: string) =>
-      ++elsewhere.calls >= elsewhere.from || actual.isLockedElsewhere(metaPath),
+    acquireLock: (metaPath: string) =>
+      ++held.calls < held.from && actual.acquireLock(metaPath),
   };
 });
 
@@ -29,8 +31,8 @@ let f: SequenceFixture;
 
 beforeEach(() => {
   f = makeSequenceFixture();
-  elsewhere.calls = 0;
-  elsewhere.from = Infinity;
+  held.calls = 0;
+  held.from = Infinity;
 });
 
 afterEach(() => {
@@ -45,8 +47,8 @@ describe('another holder’s lock during a sequence', () => {
       _phaseState: { architect: 'fresh', builder: 'pending', critic: 'stale' },
     });
     f.answer('{"_content":"built"}', 'feedback');
-    // Checks 6 and the first phase see no lock; the critic's does.
-    elsewhere.from = 3;
+    // The builder takes the lock; the critic finds it held.
+    held.from = 2;
     const result = await f.run();
     expect(f.spawned()).toEqual(['BUILDER']);
     expect(result.outcome).toBe('ran');
@@ -54,5 +56,19 @@ describe('another holder’s lock during a sequence', () => {
       expect.objectContaining({ path: f.metaPath }),
       'Meta is locked by another holder; sequence ended',
     );
+  });
+
+  it('skips the baselines write', async () => {
+    f.write({
+      _builder: 'brief',
+      _content: 'content',
+      _phaseState: { architect: 'fresh', builder: 'fresh', critic: 'pending' },
+    });
+    f.answer('feedback');
+    // The critic takes the lock; the baselines write finds it held.
+    held.from = 2;
+    await f.run();
+    expect(f.stored()._feedback).toBe('feedback');
+    expect(f.stored()._inputs).toBeUndefined();
   });
 });

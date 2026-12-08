@@ -7,11 +7,10 @@
  * @module orchestrator/runSequence.checks.test
  */
 
-import { rmSync, writeFileSync } from 'node:fs';
+import { existsSync, rmSync, writeFileSync } from 'node:fs';
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { acquireLock, releaseLock } from '../lock.js';
 import type { MetaJson, PhaseState } from '../schema/index.js';
 import {
   makeSequenceFixture,
@@ -149,15 +148,38 @@ describe('the runner’s checks', () => {
     expect(f.logger.warn).not.toHaveBeenCalled();
   });
 
-  it('runs over a lock this process holds', async () => {
+  it('neither lifts nor settles under another holder’s lock', async () => {
+    const foreign = () => {
+      writeFileSync(
+        `${f.metaPath}/.lock`,
+        JSON.stringify({
+          _lockPid: 1,
+          _lockStartedAt: new Date().toISOString(),
+        }),
+      );
+    };
+    const rejected: MetaJson = {
+      _phaseState: { architect: 'failed', builder: 'stale', critic: 'stale' },
+      _error: { step: 'architect', code: 'EMPTY_BRIEF_REJECTED', message: 'x' },
+    };
+    f.write(rejected);
+    foreign();
+    expect((await f.run('manual')).outcome).toBe('locked');
+    expect(f.spawn).not.toHaveBeenCalled();
+    expect(f.stored()).toEqual(rejected);
+
+    f.scope.length = 0;
     f.write(owingCritic());
-    acquireLock(f.metaPath);
-    f.answer('feedback');
-    try {
-      expect((await f.run()).outcome).toBe('ran');
-    } finally {
-      releaseLock(f.metaPath);
-    }
+    foreign();
+    expect((await f.run()).outcome).toBe('locked');
+    expect(f.stored()._phaseState?.critic).toBe('pending');
+  });
+
+  it('leaves no .lock behind after a lift or a settle', async () => {
+    f.scope.length = 0;
+    f.write(owingCritic());
+    await f.run();
+    expect(existsSync(`${f.metaPath}/.lock`)).toBe(false);
   });
 
   it('warns and skips next tick when a scheduled pick owes nothing (227)', async () => {

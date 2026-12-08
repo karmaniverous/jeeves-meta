@@ -8,23 +8,30 @@
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import type * as Inputs from '../inputs/index.js';
+import type * as Read from '../readMetaJson.js';
 import {
   makeSequenceFixture,
   type SequenceFixture,
 } from '../test/sequenceFixture.js';
 
-vi.mock('../inputs/index.js', async (importOriginal) => ({
-  ...(await importOriginal<typeof Inputs>()),
-  missingBaselines: () => {
-    throw new Error('unreadable child');
-  },
-}));
+/** Once set, reading meta.json fails. */
+const reads = vi.hoisted(() => ({ fail: false }));
+
+vi.mock('../readMetaJson.js', async (importOriginal) => {
+  const actual = await importOriginal<typeof Read>();
+  return {
+    readMetaJson: (metaPath: string) =>
+      reads.fail
+        ? Promise.reject(new Error('unreadable'))
+        : actual.readMetaJson(metaPath),
+  };
+});
 
 let f: SequenceFixture;
 
 beforeEach(() => {
   f = makeSequenceFixture();
+  reads.fail = false;
 });
 
 afterEach(() => {
@@ -33,18 +40,26 @@ afterEach(() => {
 
 describe('writing missing baselines', () => {
   it('logs a failure at warn and keeps the sequence’s result', async () => {
+    // Built before 0.21: it lacks baselines.
     f.write({
       _builder: 'brief',
       _content: 'content',
-      _phaseState: { architect: 'fresh', builder: 'fresh', critic: 'pending' },
+      _generatedAt: '2026-01-01T00:00:00.000Z',
+      _phaseState: { architect: 'fresh', builder: 'pending', critic: 'stale' },
     });
-    f.answer('feedback');
+    f.spawn.mockImplementationOnce(() => {
+      reads.fail = true;
+      return Promise.resolve({ output: 'not json' });
+    });
     const result = await f.run();
-    expect(result).toMatchObject({ outcome: 'ran', cycleComplete: true });
+    expect(result).toMatchObject({ outcome: 'ran' });
+    expect(result.error?.step).toBe('builder');
     expect(f.logger.warn).toHaveBeenCalledWith(
       expect.objectContaining({ path: f.metaPath }),
       'Could not write missing baselines after a sequence',
     );
-    expect(f.stored()._feedback).toBe('feedback');
+    reads.fail = false;
+    expect(f.stored()._phaseState?.builder).toBe('failed');
+    expect(f.stored()._inputs).toBeUndefined();
   });
 });

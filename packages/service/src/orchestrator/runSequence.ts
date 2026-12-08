@@ -13,7 +13,13 @@ import { join } from 'node:path';
 
 import { buildMinimalNode } from '../discovery/buildMinimalNode.js';
 import { getScopeFiles } from '../discovery/scope.js';
-import { isLockedElsewhere, resolveMetaDir } from '../lock.js';
+import type { MetaNode } from '../discovery/types.js';
+import {
+  isBuilt,
+  missingBaselines,
+  readRelatedMetas,
+} from '../inputs/index.js';
+import { acquireLock, isLocked, releaseLock, resolveMetaDir } from '../lock.js';
 import { normalizePath } from '../normalizePath.js';
 import {
   derivePhaseState,
@@ -23,6 +29,7 @@ import {
 } from '../phaseState/index.js';
 import type { QueueEntry } from '../queue/index.js';
 import { readMetaJson } from '../readMetaJson.js';
+import type { MetaInputs, MetaJson } from '../schema/index.js';
 import { computeStructureHash } from '../structureHash.js';
 import { handleEmptyScope, isEmptyScope } from './emptyScope.js';
 import { persistPhaseState } from './phaseCommon.js';
@@ -32,6 +39,21 @@ import type {
   SequenceOutcome,
   SequenceResult,
 } from './sequenceTypes.js';
+
+/**
+ * The baselines a meta lacks, computed from it as read at sequence start,
+ * before any phase runs (Decisions 260, 269, 275(b), 281).
+ */
+async function startBaselines(
+  meta: MetaJson,
+  node: MetaNode,
+  now: string,
+): Promise<MetaInputs | undefined> {
+  const related = await readRelatedMetas(meta, node, {
+    changedAt: isBuilt(meta) && !meta._inputs?.builder,
+  });
+  return missingBaselines(meta, related, now);
+}
 
 /**
  * Run one dequeued meta's sequence. The checks run in Decision 248's
@@ -66,24 +88,52 @@ export async function runSequence(
     return ended('guarded');
   }
 
+  // The runner releases its lock after each write, so an active .lock at
+  // any check is another holder's, in this process or another (275(d)).
+  const locked = (): SequenceResult => {
+    logger.info(log, 'Meta is locked by another holder; sequence ended');
+    return ended('locked');
+  };
+
   try {
     let meta = await readMetaJson(metaPath);
     // The previous build's time, before the architect stamps a new one
-    // (Decision 276).
+    // (Decision 276), and the time the sequence started.
     const previousBuildAt = meta._generatedAt;
+    const startedAt = new Date().toISOString();
+    // A manual trigger lifts a rejection with a fresh count (244, 254).
+    const stored = derivePhaseState(meta);
+    const lift = entry.origin === 'manual' && isRejected(meta, stored);
+    // queue.current is set for the whole sequence (Decision 256).
+    const first = lift
+      ? 'architect'
+      : resolvePhaseState(meta, config).owedPhase;
+    if (first) deps.onSequenceStart?.(first);
+
     const node = await buildMinimalNode(metaPath, watcher);
     const { scopeFiles } = await getScopeFiles(node, watcher);
     const structureHash = computeStructureHash(scopeFiles);
-    const base = { metaPath, config, structureHash, logger };
+    // Baselines from the meta as read now, written last (Decision 275(b)).
+    const baselines = await startBaselines(meta, node, startedAt);
 
-    // A manual trigger lifts a rejection with a fresh count (244, 254).
-    const stored = derivePhaseState(meta);
-    if (entry.origin === 'manual' && isRejected(meta, stored)) {
-      meta = await persistPhaseState(
-        { ...base, current: meta, caller: 'manualLift' },
-        liftedPhaseState(stored),
-        { _error: undefined, _emptyBrief: undefined },
-      );
+    if (lift) {
+      if (!acquireLock(metaPath)) return locked();
+      try {
+        meta = await persistPhaseState(
+          {
+            metaPath,
+            config,
+            structureHash,
+            logger,
+            current: meta,
+            caller: 'manualLift',
+          },
+          liftedPhaseState(stored),
+          { _error: undefined, _emptyBrief: undefined },
+        );
+      } finally {
+        releaseLock(metaPath);
+      }
     }
 
     // Manual triggers bypass _disabled (Decision 263).
@@ -92,13 +142,15 @@ export async function runSequence(
       return ended('disabled');
     }
     if (isEmptyScope(scopeFiles, node, meta)) {
-      await handleEmptyScope(node, meta, config, structureHash, logger);
+      if (!acquireLock(metaPath)) return locked();
+      try {
+        await handleEmptyScope(node, meta, config, structureHash, logger);
+      } finally {
+        releaseLock(metaPath);
+      }
       return ended('settled');
     }
-    if (isLockedElsewhere(metaPath)) {
-      logger.info(log, 'Meta is locked by another holder; sequence ended');
-      return ended('locked');
-    }
+    if (isLocked(metaPath)) return locked();
 
     const rule = resolvePhaseState(meta, config);
     if (!rule.owedPhase) {
@@ -114,7 +166,15 @@ export async function runSequence(
     }
 
     return await runPhases(
-      { node, meta, rule, structureHash, previousBuildAt, entry },
+      {
+        node,
+        meta,
+        rule,
+        structureHash,
+        previousBuildAt,
+        baselines,
+        entry,
+      },
       deps,
     );
   } finally {

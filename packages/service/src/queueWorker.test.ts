@@ -72,6 +72,8 @@ beforeEach(() => {
 describe('queue worker', () => {
   it('runs the entry with its origin, wiring queue.current and the skip', async () => {
     runSequence.mockImplementation(async (_e: unknown, deps: SequenceDeps) => {
+      deps.onSequenceStart?.('architect');
+      expect(queue.currentPhase?.phase).toBe('architect');
       deps.onPhaseStart?.('builder');
       deps.onNextPhase?.('critic');
       deps.skipNextTick?.('/b/.meta');

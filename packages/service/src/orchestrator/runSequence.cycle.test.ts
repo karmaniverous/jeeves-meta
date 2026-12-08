@@ -223,6 +223,21 @@ describe('records and baselines', () => {
     const builderTask = f.spawn.mock.calls[1][0];
     expect(builderTask).toContain('newer content');
     expect(builderTask).not.toContain('older content');
+    // The architect's own record wins over the start baseline.
+    expect(f.stored()._inputs?.architect?.attemptedAt).not.toBe(OLD);
+  });
+
+  it('dates the baselines from the meta as read at sequence start', async () => {
+    // Built before 0.21, owing its builder: the build stamps _generatedAt.
+    f.write(owingBuilder());
+    f.answer(BUILD, 'feedback');
+    await f.run();
+    const inputs = f.stored()._inputs;
+    // Edits during the build stay detectable: not the build's end time.
+    expect(inputs?.architect?.attemptedAt).toBe(OLD);
+    expect(f.stored()._generatedAt).not.toBe(OLD);
+    // The build wrote its own record, which the baseline does not replace.
+    expect(inputs?.builder?.brief).toBe(hashText('brief'));
   });
 
   it('writes the baselines a pre-0.21 meta lacks once its phases ran', async () => {
