@@ -2,36 +2,57 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.2.0] - 2026-12-08
+
+### 🚀 Features
+
+- *(service)* [**breaking**] Status surfaces take owedPhase from the rule; errorCode
+
+`GET /metas` items carry `errorCode`, and their
+`owedPhase` follows the owed-phase rule; see
+packages/service/guides/migrating-to-0.21.md.
+
+
+
+### 🐛 Bug Fixes
+
+- *(changelog)* Give dependency-only releases a section (#252)
+- *(changelog)* Stop listing release-it's release commits (#252)
+- *(changelog)* Hide only release-it's release commits; say when a release changed nothing (review)
+
+### ⚙️ Miscellaneous Tasks
+
+- Updated core
+
+### 📦 Dependencies
+
+- *(deps)* Jeeves ^0.13.0 and jeeves-watcher-sdk ^0.4.3 (#256)
 ## [0.1.1] - 2026-11-23
 
-### ≡ƒÆ╝ Other
+### 💼 Other
 
 - Updated core
+
+### 📦 Dependencies
+
+- *(deps)* Jeeves 0.11.1 with jeeves-watcher-sdk 0.4.2, patch/minor updates
 ## [0.1.0] - 2026-11-14
 
-### ≡ƒÆ╝ Other
+### 🚀 Features
 
-- [234] feat(service): GET /status answers 200 'starting' during start-up
+- *(service)* GET /status answers 200 'starting' during start-up
 
-Starting is a state, not an error: GET /status is exempt from the readiness gate and answers 200 with health.serviceState 'starting', dependencies and stats, and null metaCounts/nextPhase without touching the meta cache. Other routes still answer 503 META_NOT_READY. Core's ServiceState and metaHealthSchema gain 'starting' (openapi.json regenerated). Decision 199 amended (Jason, 2026-11-14). Wire departure 'status not ready' is now a readiness change to 200; docs (service and SDK READMEs, SKILL, migration guide) updated. Tests mutation-checked.
+### 💼 Other
+
 - Updated core
 - Updated core
-
-### ΓÜÖ∩╕Å Miscellaneous Tasks
-
-- Release @karmaniverous/jeeves-meta-sdk v0.1.0
 ## [0.1.0-0] - 2026-11-13
 
-### ≡ƒÆ╝ Other
+### 🚀 Features
 
-- [234] feat(sdk): @karmaniverous/jeeves-meta-sdk (T8)
+- *(sdk)* @karmaniverous/jeeves-meta-sdk (T8)
 
-New packages/sdk, scaffolded like the runner SDK (Decision 210): release-it with sdk/<version> tags and git-cliff, eslint, knip and root build/typecheck entries, a packaging test (jeeves pinned like core, no Fastify or zod-openapi, release config like core's). createMetaClient on jeeves createCatalogClient(META_CATALOG): one method per entry, request and response validated with core's schemas, :path encoded once, 120 s default timeout with per-call timeoutMs, no retries; every failure is a MetaError (status, server code or a client code, body, raw text) (Decision 186). The README example is compiled and run as a test.
+### 💼 Other
 
-The service tests a round trip through all 13 entries against the real app on a loopback port, including :path values with spaces, /, : and %. Created at version 0.0.0; the first release is 0.1.0 (Decision 215). npm publish --dry-run passes.
 - Updated dependencies
 - Updated core
-
-### ΓÜÖ∩╕Å Miscellaneous Tasks
-
-- Release @karmaniverous/jeeves-meta-sdk v0.1.0-0
