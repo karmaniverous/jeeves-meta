@@ -158,6 +158,8 @@ export function isHeldInProcess(metaPath: string): boolean {
  * For each .meta directory found via the provided paths:
  * - If lock contains PID-only data (synthesis incomplete), delete it.
  * - If lock contains staged result (_id present), log warning and delete.
+ * - A lock a holder in this process has taken since start-up (the server
+ *   listens before this runs) is not left over: it is kept.
  *
  * @param metaPaths - Array of .meta directory paths to check.
  * @param logger - Optional logger for warnings.

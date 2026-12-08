@@ -170,13 +170,16 @@ describe('isHeldInProcess (Decision 300)', () => {
 });
 
 describe('cleanupStaleLocks and in-process holders', () => {
-  it('leaves a lock a holder here took after start-up', () => {
+  it('leaves a lock a holder here took after start-up, and only that', () => {
     const own = join(testRoot, 'busy', '.meta');
     mkdirSync(own, { recursive: true });
     expect(acquireLock(own)).toBe(true);
+    // A leftover beside it is still removed.
+    writeFileSync(join(metaPath, '.lock'), '{}');
     try {
-      cleanupStaleLocks([own]);
+      cleanupStaleLocks([own, metaPath]);
       expect(existsSync(join(own, '.lock'))).toBe(true);
+      expect(existsSync(join(metaPath, '.lock'))).toBe(false);
     } finally {
       releaseLock(own);
     }
