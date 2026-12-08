@@ -174,8 +174,15 @@ describe('cleanupStaleLocks and in-process holders', () => {
     const own = join(testRoot, 'busy', '.meta');
     mkdirSync(own, { recursive: true });
     expect(acquireLock(own)).toBe(true);
-    // A leftover beside it is still removed.
-    writeFileSync(join(metaPath, '.lock'), '{}');
+    // A leftover beside it is still removed, even an active one with this
+    // process's id (an earlier process after a restart).
+    writeFileSync(
+      join(metaPath, '.lock'),
+      JSON.stringify({
+        _lockPid: process.pid,
+        _lockStartedAt: new Date().toISOString(),
+      }),
+    );
     try {
       cleanupStaleLocks([own, metaPath]);
       expect(existsSync(join(own, '.lock'))).toBe(true);
