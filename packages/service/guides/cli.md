@@ -55,7 +55,7 @@ Remove a `.lock` file from a meta entity. Use when a lock is stale due to a cras
 
 ## `jeeves-meta abort`
 
-Abort the currently running synthesis and release its lock.
+Abort the running sequence. A running phase is recorded failed (`_error.code` `ABORT`) and retried on a later tick; between phases, nothing is marked failed and the answer names the phase that would have run next. The service releases the sequence's `.lock` itself.
 
 ## `jeeves-meta prune`
 

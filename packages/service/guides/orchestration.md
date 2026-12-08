@@ -17,6 +17,12 @@ The sequence runner, `runSequence()`, takes one queued meta and runs **every pha
 
 A failed phase leaves later phases unchanged; it is retried on a later tick. A restart mid-sequence does not resume it: each finished phase is saved, and the priority bands pick the half-finished meta first.
 
+### Abort and Shutdown
+
+`POST /synthesize/abort` sets the running sequence's abort flag and aborts the executor. Each sequence starts with a fresh flag; the runner checks it before each phase, and the executor observes it during the spawn. A phase that is running when the abort lands is recorded `failed` with `_error.code` `ABORT` (an architect attempt also records its `_inputs.architect`); an abort between phases stops the sequence and marks nothing failed. The runner is the only writer of phase results: the abort route writes nothing and leaves the `.lock` to the runner. `queue.current` stays set for the whole sequence: its `phase` is the running phase, or between phases the phase owed next, which is what the abort answers with.
+
+On SIGTERM or SIGINT the service stops the scheduler, drops queued entries, aborts the running sequence as an operator abort does, waits up to 10 seconds for the runner to record the aborted phase, closes the server and exits. The aborted phase is retried after restart.
+
 ### Phase-State Machine
 
 Each meta carries `_phaseState: { architect, builder, critic }` where each value is one of: `fresh`, `stale`, `pending`, `running`, `failed`.

@@ -70,6 +70,7 @@ export async function runCritic(
     const result = await executor.spawn(criticTask, {
       thinking: config.thinking,
       label: 'meta-critic',
+      signal: options.signal,
     });
     const feedback = parseCriticOutput(result.output);
     const criticTokens = result.tokens;

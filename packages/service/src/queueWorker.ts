@@ -1,6 +1,7 @@
 /**
- * The queue worker: runs each dequeued entry through the sequence runner,
- * keeps `queue.current`, the service's stats and backoff, reports
+ * The queue worker: runs each dequeued entry through the sequence runner
+ * with a fresh abort flag, keeps `queue.current` set for the whole
+ * sequence (Decision 256), the service's stats and backoff, reports
  * progress, and refreshes the cached meta list after every sequence
  * (#248, Decision 237).
  *
@@ -48,6 +49,9 @@ export function createSynthesizeFn(
     const startMs = Date.now();
     const ownerPath = ownerOf(entry.path);
 
+    // A fresh abort flag for each sequence (Decision 256).
+    const signal = queue.beginSequence();
+
     try {
       const result = await runSequence(entry, {
         config: deps.config,
@@ -55,8 +59,12 @@ export function createSynthesizeFn(
         watcher: deps.watcher,
         guard: queue.guard,
         logger,
+        signal,
         onPhaseStart: (phase) => {
           queue.setCurrentPhase(ownerPath, phase);
+        },
+        onNextPhase: (phase) => {
+          queue.setNextPhase(phase);
         },
         onProgress: async (evt) => {
           // Token stats from phase completions

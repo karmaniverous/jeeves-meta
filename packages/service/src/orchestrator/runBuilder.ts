@@ -85,6 +85,7 @@ export async function runBuilder(
     const result = await executor.spawn(builderTask, {
       thinking: config.thinking,
       label: 'meta-builder',
+      signal: options.signal,
     });
 
     const rawOutput = result.output;

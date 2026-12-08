@@ -63,6 +63,12 @@ export class SynthesisQueue {
   private onEnqueueCallback: (() => void) | null = null;
   /** The paths a sequence is running on (Decision 242). */
   readonly guard = new SequenceGuard();
+  /** The running sequence's abort flag (Decisions 243, 256). */
+  private sequenceAbort = new AbortController();
+  /** Set once the service shuts down: nothing more is dequeued. */
+  private closed = false;
+  /** The running {@link SynthesisQueue.processQueue}, if any. */
+  private processingDone: Promise<void> = Promise.resolve();
 
   constructor(logger: Logger) {
     this.logger = logger;
@@ -171,6 +177,16 @@ export class SynthesisQueue {
     };
   }
 
+  /**
+   * Point `queue.current` at the next owed phase between phases, keeping
+   * the last phase's start time (Decision 256).
+   *
+   * @param phase - The phase the sequence owes next.
+   */
+  setNextPhase(phase: PhaseName): void {
+    if (this.currentPhaseItem) this.currentPhaseItem.phase = phase;
+  }
+
   /** Clear the current phase item. */
   clearCurrentPhase(): void {
     this.currentPhaseItem = null;
@@ -179,6 +195,36 @@ export class SynthesisQueue {
   /** The currently executing phase item, or null. */
   get currentPhase(): CurrentItem | null {
     return this.currentPhaseItem;
+  }
+
+  // ── Sequence abort and shutdown ───────────────────────────────────
+
+  /**
+   * Start a sequence: a fresh abort flag (Decision 256).
+   *
+   * @returns The signal the sequence observes.
+   */
+  beginSequence(): AbortSignal {
+    this.sequenceAbort = new AbortController();
+    return this.sequenceAbort.signal;
+  }
+
+  /** Abort the running sequence: its running phase, and every later one. */
+  requestAbort(): void {
+    this.sequenceAbort.abort();
+  }
+
+  /**
+   * Shut the queue: drop pending entries, dequeue nothing more, abort the
+   * running sequence.
+   *
+   * @returns Settles when the running sequence has ended.
+   */
+  close(): Promise<void> {
+    this.closed = true;
+    this.entries = [];
+    this.requestAbort();
+    return this.processingDone;
   }
 
   // ── Queue state ────────────────────────────────────────────────────
@@ -204,13 +250,20 @@ export class SynthesisQueue {
    *
    * @param synthesizeFn - Async function that runs one entry's sequence.
    */
-  async processQueue(
+  processQueue(
     synthesizeFn: (entry: QueueEntry) => Promise<void>,
   ): Promise<void> {
-    if (this.processing) return;
+    if (this.processing || this.closed) return Promise.resolve();
 
     this.processing = true;
+    this.processingDone = this.drain(synthesizeFn);
+    return this.processingDone;
+  }
 
+  /** Run entries until the queue is empty or closed. */
+  private async drain(
+    synthesizeFn: (entry: QueueEntry) => Promise<void>,
+  ): Promise<void> {
     try {
       let next = this.dequeue();
       while (next) {
@@ -220,7 +273,7 @@ export class SynthesisQueue {
           this.logger.error({ path: next.path, err }, 'Synthesis failed');
         }
         this.clearCurrentPhase();
-        next = this.dequeue();
+        next = this.closed ? undefined : this.dequeue();
       }
     } finally {
       this.clearCurrentPhase();

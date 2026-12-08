@@ -61,7 +61,7 @@ jeeves-meta service install --config /path/to/jeeves-meta/config.json
 | GET | `/metas/:path` | Full detail for a single meta, with optional archive history. Response includes the stored `phaseState`, the rule's `owedPhase` and `crossRefs`. |
 | GET | `/preview` | Forecast for the next synthesis (the status routes `GET /metas`, `GET /metas/:path`, `GET /queue` and `GET /status` all take `owedPhase` from the same owed-phase rule): runs change detection and the owed-phase rule without saving anything. It can differ from `/queue`, `/status` and `GET /metas` only by changes not yet detected, which `inputStatus` and `architectInvalidators` name. Without `path`, it names the meta the scheduler would pick next (a dry run of its selection) |
 | POST | `/synthesize` | Enqueue a manual synthesis: a given path (404 if it has no `meta.json`; a rejected meta is lifted and owes the architect; a meta whose sequence is running answers `alreadyQueued` and is left alone), or else the meta the scheduler would pick next |
-| POST | `/synthesize/abort` | Abort the currently running synthesis |
+| POST | `/synthesize/abort` | Abort the running sequence: a running phase is recorded failed (`ABORT`); between phases, nothing fails and the answer names the next phase |
 | POST | `/seed` | Create `.meta/` directory + meta.json (optional `crossRefs`, `steer`) |
 | POST | `/unlock` | Remove `.lock` file from a meta entity |
 | GET | `/config` | Query sanitized config with optional JSONPath (`?path=$.schedule`) |

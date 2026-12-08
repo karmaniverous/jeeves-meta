@@ -205,6 +205,7 @@ export async function startService(
     server,
     scheduler,
     queue,
+    executor,
     logger,
     routeDeps,
     onShutdown: () => {

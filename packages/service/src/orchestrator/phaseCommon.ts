@@ -11,6 +11,7 @@ import { join } from 'node:path';
 
 import { computeEma } from '../ema.js';
 import { toMetaError } from '../errors.js';
+import { SpawnAbortedError } from '../executor/SpawnAbortedError.js';
 import { hashText } from '../inputs/index.js';
 import type { MetaExecutor } from '../interfaces/index.js';
 import type { MinimalLogger } from '../logger/index.js';
@@ -167,14 +168,20 @@ export async function persistPhaseState(
   return merged;
 }
 
+/** The error an aborted phase records (Decision 148). */
+const ABORT_ERROR = {
+  code: 'ABORT',
+  message: 'Aborted by operator',
+} as const;
+
 /**
  * Handle phase failure (abort or error).
  *
- * Shared error path for all three phase executors. When the executor was
- * aborted, returns immediately without persisting (abort route handles it).
- * Otherwise, transitions the phase to failed and persists the error with
- * any additional updates (an architect attempt's `_inputs`, a builder's
- * recovered `_state`).
+ * Shared error path for all three phase executors. The runner is the only
+ * writer of phase results (Decision 273(e)): the phase transitions to
+ * failed and the error is persisted with any additional updates (an
+ * architect attempt's `_inputs`, a builder's recovered `_state`). A phase
+ * the operator aborted records `_error.code` `ABORT`.
  */
 export async function handlePhaseFailure(
   phase: PhaseName,
@@ -184,27 +191,19 @@ export async function handlePhaseFailure(
   base: FinalizeBase,
   additionalUpdates?: Partial<MetaJson>,
 ): Promise<PhaseResult> {
-  if (executor.aborted) {
-    return {
-      executed: true,
-      phaseState: phaseFailed(ps, phase),
-      error: { step: phase, code: 'ABORT', message: 'Aborted by operator' },
-    };
-  }
-
-  const error = toMetaError(phase, err);
+  const aborted = executor.aborted === true || err instanceof SpawnAbortedError;
+  const error: MetaError = aborted
+    ? { step: phase, ...ABORT_ERROR }
+    : toMetaError(phase, err);
   const failedPs = phaseFailed(ps, phase);
 
-  await persistPhaseState(
+  const updatedMeta = await persistPhaseState(
     { ...base, caller: `${base.caller}:failure` },
     failedPs,
-    {
-      _error: error,
-      ...additionalUpdates,
-    },
+    { _error: error, ...additionalUpdates },
   );
 
-  return { executed: true, phaseState: failedPs, error };
+  return { executed: true, phaseState: failedPs, updatedMeta, error };
 }
 
 /** Options for a phase runner. */
@@ -215,4 +214,6 @@ export interface RunOptions {
    * orchestrator supplies the meta's `_generatedAt` as read before the phase.
    */
   previousBuildAt?: string;
+  /** The sequence's abort signal, passed to the spawn (Decision 243). */
+  signal?: AbortSignal;
 }

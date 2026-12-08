@@ -129,8 +129,8 @@ async function writeBaselines(
 
 /**
  * Run the owed phases back to back. Each runs once; the loop stops at a
- * failure, a decline, a completed cycle, another holder's lock, or a
- * scheduled meta disabled meanwhile (Decision 250).
+ * failure, a decline, a completed cycle, an abort, another holder's lock,
+ * or a scheduled meta disabled meanwhile (Decision 250).
  *
  * @param start - Where the sequence starts.
  * @param deps - Service components.
@@ -148,8 +148,15 @@ export async function runPhases(
   let meta = start.meta;
   let { phaseState, owedPhase } = start.rule;
 
+  let aborted = false;
   while (owedPhase && !ran.has(owedPhase)) {
     const phase = owedPhase;
+    // An abort between phases stops the sequence and fails nothing (243).
+    if (deps.signal?.aborted) {
+      deps.logger.info(log, 'Sequence aborted before its next phase');
+      aborted = true;
+      break;
+    }
     // Only another holder's lock ends the sequence (Decision 275(d)).
     if (isLockedElsewhere(metaPath)) {
       deps.logger.info(log, 'Meta is locked by another holder; sequence ended');
@@ -169,7 +176,7 @@ export async function runPhases(
         structureHash,
         deps.onProgress,
         deps.logger,
-        { previousBuildAt },
+        { previousBuildAt, signal: deps.signal },
       );
       if (result.cycleComplete && !result.error) {
         await completeCycle(node, result, structureHash, deps);
@@ -187,10 +194,12 @@ export async function runPhases(
       break;
     }
     ({ phaseState, owedPhase } = resolvePhaseState(meta, deps.config));
+    if (owedPhase) deps.onNextPhase?.(owedPhase);
   }
 
   if (phases.length === 0) {
-    return { metaPath, outcome: 'locked', phases, cycleComplete: false };
+    const outcome = aborted ? 'aborted' : 'locked';
+    return { metaPath, outcome, phases, cycleComplete: false };
   }
   await writeMissingBaselines(node, structureHash, deps);
   const last = phases[phases.length - 1].result;

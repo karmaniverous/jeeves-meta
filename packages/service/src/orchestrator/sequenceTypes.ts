@@ -30,6 +30,13 @@ export interface SequenceDeps {
   onProgress?: PhaseProgressCallback;
   /** Called as each phase is about to run (`queue.current`). */
   onPhaseStart?: (phase: PhaseName) => void;
+  /** Called between phases with the phase owed next (Decision 256). */
+  onNextPhase?: (phase: PhaseName) => void;
+  /**
+   * The sequence's abort flag, checked before each phase and observed by
+   * the executor (Decision 243).
+   */
+  signal?: AbortSignal;
   /** A scheduled pick that owed nothing is skipped next tick (227). */
   skipNextTick?: (metaPath: string) => void;
 }
@@ -42,6 +49,7 @@ export type SequenceOutcome =
   | 'settled'
   | 'locked'
   | 'owesNothing'
+  | 'aborted'
   | 'ran';
 
 /** One phase the sequence ran. */
