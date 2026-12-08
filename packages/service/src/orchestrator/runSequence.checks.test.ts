@@ -175,10 +175,23 @@ describe('the runner’s checks', () => {
     expect(f.stored()._phaseState?.critic).toBe('pending');
   });
 
-  it('leaves no .lock behind after a lift or a settle', async () => {
+  it('leaves no .lock behind after a settle', async () => {
     f.scope.length = 0;
     f.write(owingCritic());
     await f.run();
+    expect(existsSync(`${f.metaPath}/.lock`)).toBe(false);
+  });
+
+  it('leaves no .lock behind after a lift that runs no phase', async () => {
+    f.write({
+      _phaseState: { architect: 'failed', builder: 'stale', critic: 'stale' },
+      _error: { step: 'architect', code: 'EMPTY_BRIEF_REJECTED', message: 'x' },
+    });
+    const controller = new AbortController();
+    controller.abort();
+    const result = await f.run('manual', { signal: controller.signal });
+    expect(result.outcome).toBe('aborted');
+    expect(f.stored()._error).toBeUndefined();
     expect(existsSync(`${f.metaPath}/.lock`)).toBe(false);
   });
 

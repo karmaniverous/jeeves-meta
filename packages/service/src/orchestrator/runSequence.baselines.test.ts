@@ -1,13 +1,17 @@
 /**
  * Tests for the runner's last step, writing missing baselines (0.21.0 Dev
- * Plan task 39; Decisions 260, 269, 275(b)): a failure there is logged,
- * since the sequence's phases are already saved.
+ * Plan task 39; Decisions 260, 269, 275(b), 281): a child newer than a
+ * pre-0.21 meta is recorded as changed, and a failure is logged, since
+ * the sequence's phases are already saved.
  *
  * @module orchestrator/runSequence.baselines.test
  */
 
+import { mkdirSync, writeFileSync } from 'node:fs';
+
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { hashText } from '../inputs/hash.js';
 import type * as Read from '../readMetaJson.js';
 import {
   makeSequenceFixture,
@@ -61,5 +65,37 @@ describe('writing missing baselines', () => {
     reads.fail = false;
     expect(f.stored()._phaseState?.builder).toBe('failed');
     expect(f.stored()._inputs).toBeUndefined();
+  });
+
+  it('records a child newer than a pre-0.21 meta as changed (281)', async () => {
+    const kid = `${f.owner}/kid/.meta`;
+    mkdirSync(kid, { recursive: true });
+    writeFileSync(
+      `${kid}/meta.json`,
+      JSON.stringify({
+        _content: 'kid content',
+        _generatedAt: '2026-06-01T00:00:00.000Z',
+      }),
+    );
+    f.watcher.walk = vi.fn((globs: string[]) =>
+      Promise.resolve(
+        globs[0].endsWith('/.meta/meta.json') ? [`${kid}/meta.json`] : f.scope,
+      ),
+    );
+    f.write({
+      _builder: 'brief',
+      _content: 'content',
+      _generatedAt: '2026-01-01T00:00:00.000Z',
+      _phaseState: { architect: 'fresh', builder: 'fresh', critic: 'pending' },
+    });
+    f.answer('feedback');
+    await f.run();
+    const builder = f.stored()._inputs?.builder;
+    // Newer than the meta: recorded as changed (the empty hash), so the
+    // meta rebuilds once; the architect's record sees its content.
+    expect(builder?.childContent).toEqual({ [`${f.owner}/kid`]: '' });
+    expect(f.stored()._inputs?.architect?.childContent).toEqual({
+      [`${f.owner}/kid`]: hashText('kid content'),
+    });
   });
 });
