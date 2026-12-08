@@ -130,6 +130,16 @@ describe('the scheduler tick', () => {
     expect(paths(1)).toEqual(['/a/.meta', '/b/.meta']);
   });
 
+  it('counts a failed selection as finding nothing, with a warning', async () => {
+    selectNext.mockRejectedValueOnce(new Error('watcher down'));
+    await tick();
+    expect(logger.warn).toHaveBeenCalledWith(
+      expect.objectContaining({ err: expect.any(Error) as Error }),
+      'Failed to discover next phase candidate',
+    );
+    expect(state().backoffMultiplier).toBe(2);
+  });
+
   it('never overlaps another tick', async () => {
     let finish = (): void => undefined;
     selectNext.mockReturnValueOnce(

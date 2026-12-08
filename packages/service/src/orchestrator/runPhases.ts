@@ -17,7 +17,11 @@ import type { ResolvedPhaseState } from '../phaseState/resolvePhaseState.js';
 import type { QueueEntry } from '../queue/index.js';
 import { readMetaJson } from '../readMetaJson.js';
 import type { MetaJson, PhaseName } from '../schema/index.js';
-import { persistPhaseState, type PhaseResult } from './phaseCommon.js';
+import {
+  type FinalizeBase,
+  persistPhaseState,
+  type PhaseResult,
+} from './phaseCommon.js';
 import { runArchitect, runBuilder, runCritic } from './runPhase.js';
 import type {
   PhaseRun,
@@ -46,6 +50,22 @@ export interface SequenceStart {
   entry: Pick<QueueEntry, 'origin'>;
 }
 
+/** The runner's own write of `meta.json` as just read. */
+const finalizeBase = (
+  metaPath: string,
+  current: MetaJson,
+  structureHash: string,
+  caller: string,
+  deps: SequenceDeps,
+): FinalizeBase => ({
+  metaPath,
+  current,
+  config: deps.config,
+  structureHash,
+  caller,
+  logger: deps.logger,
+});
+
 /**
  * Complete a cycle: count it for `architectEvery` and, unless the builder
  * declined, archive a snapshot (Decision 239). Runs under the phase's lock.
@@ -59,14 +79,7 @@ async function completeCycle(
   const { metaPath } = node;
   const latest = await readMetaJson(metaPath);
   const updated = await persistPhaseState(
-    {
-      metaPath,
-      current: latest,
-      config: deps.config,
-      structureHash,
-      caller: 'cycleComplete',
-      logger: deps.logger,
-    },
+    finalizeBase(metaPath, latest, structureHash, 'cycleComplete', deps),
     result.phaseState,
     { _synthesisCount: (latest._synthesisCount ?? 0) + 1 },
   );
@@ -114,14 +127,7 @@ async function writeBaselines(
   const baselines = missingBaselines(latest, related, new Date().toISOString());
   if (!baselines) return;
   await persistPhaseState(
-    {
-      metaPath,
-      current: latest,
-      config: deps.config,
-      structureHash,
-      caller: 'baselines',
-      logger: deps.logger,
-    },
+    finalizeBase(metaPath, latest, structureHash, 'baselines', deps),
     derivePhaseState(latest),
     { _inputs: baselines },
   );

@@ -72,13 +72,16 @@ beforeEach(() => {
 describe('queue worker', () => {
   it('runs the entry with its origin, wiring queue.current and the skip', async () => {
     runSequence.mockImplementation(async (_e: unknown, deps: SequenceDeps) => {
-      deps.onPhaseStart?.('critic');
+      deps.onPhaseStart?.('builder');
+      deps.onNextPhase?.('critic');
       deps.skipNextTick?.('/b/.meta');
       await deps.onProgress?.({
         type: 'phase_complete',
         path: '/a',
         tokens: 7,
       });
+      // A phase with no token count is counted as nothing, with a warning.
+      await deps.onProgress?.({ type: 'phase_complete', path: '/a' });
       return { outcome: 'owesNothing', phases: [] };
     });
     await worker()(entry);
@@ -89,7 +92,8 @@ describe('queue worker', () => {
     expect(queue.currentPhase).toMatchObject({ path: '/a', phase: 'critic' });
     expect(skipNextTick).toHaveBeenCalledWith('/b/.meta');
     expect(stats.totalTokens).toBe(7);
-    expect(report).toHaveBeenCalledTimes(1);
+    expect(logger.warn).toHaveBeenCalledTimes(1);
+    expect(report).toHaveBeenCalledTimes(2);
   });
 
   it('refreshes the meta list when no phase ran (a settle or a lift)', async () => {
