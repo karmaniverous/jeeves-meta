@@ -219,6 +219,19 @@ describe('applyHotReloadedConfig', () => {
     expect('defaultSteer' in config).toBe(false);
   });
 
+  it('hot-reloads emptyBriefRetries (Decision 234)', () => {
+    const config = makeConfig({});
+    registerConfigHotReloadRuntime({
+      config,
+      logger: makeLogger(),
+      scheduler: null,
+    });
+    expect(config.emptyBriefRetries).toBe(3);
+
+    applyHotReloadedConfig(makeConfig({ emptyBriefRetries: 5 }));
+    expect(config.emptyBriefRetries).toBe(5);
+  });
+
   it('does not merge unchanged generic fields', () => {
     const config = makeConfig({ depthWeight: 0.5 });
     const logger = makeLogger();

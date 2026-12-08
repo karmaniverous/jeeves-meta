@@ -10,7 +10,7 @@ title: Architecture
 | --- | --- |
 | `Scheduler` | Croner-based cron, discovers stalest candidate, enqueues work |
 | `SynthesisQueue` | Three-layer queue (current + overrides + automatic) with deduplication |
-| `GatewayExecutor` | Spawns LLM sessions via gateway `/tools/invoke`, polls for completion |
+| `GatewayExecutor` | Spawns LLM sessions via gateway `/tools/invoke`, polls for completion and collects the output file, waiting for a yielded session (see [Orchestration](./orchestration.md#the-executor)) |
 | `ProgressReporter` | Sends synthesis events to a channel via gateway `/tools/invoke` → `message` tool |
 | `RuleRegistrar` | Registers 2 virtual inference rules with watcher at startup |
 | `SdkWatcherClient` | Watcher client on `@karmaniverous/jeeves-watcher-sdk`: 3 retries with exponential backoff (1 s, 4 s, 16 s) on HTTP 5xx/408/429, 30 s per call; `probeWatcher` checks the watcher's `/status` |

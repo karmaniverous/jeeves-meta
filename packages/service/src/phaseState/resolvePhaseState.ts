@@ -20,7 +20,7 @@ import {
 } from './phaseTransitions.js';
 
 /** The `_error.code` of a meta rejected for repeated empty briefs. */
-const EMPTY_BRIEF_REJECTED = 'EMPTY_BRIEF_REJECTED';
+export const EMPTY_BRIEF_REJECTED = 'EMPTY_BRIEF_REJECTED';
 
 /** Why the rule made the architect owed. */
 export type PhaseRuleReason = 'firstRun' | 'architectEvery';

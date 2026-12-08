@@ -154,3 +154,36 @@ describe('serviceConfigSchema new fields', () => {
     expect(result.data?.autoSeed).toHaveLength(2);
   });
 });
+
+describe('serviceConfigSchema 0.21.0 defaults (Decisions 226, 234, 241)', () => {
+  it('defaults schedule to hourly', () => {
+    const result = serviceConfigSchema.parse(validConfig);
+    expect(result.schedule).toBe('0 * * * *');
+  });
+
+  it('keeps a configured schedule', () => {
+    const result = serviceConfigSchema.parse({
+      ...validConfig,
+      schedule: '*/30 * * * *',
+    });
+    expect(result.schedule).toBe('*/30 * * * *');
+  });
+
+  it('defaults emptyBriefRetries to 3 and rejects less than 1', () => {
+    expect(serviceConfigSchema.parse(validConfig).emptyBriefRetries).toBe(3);
+    expect(
+      serviceConfigSchema.parse({ ...validConfig, emptyBriefRetries: 5 })
+        .emptyBriefRetries,
+    ).toBe(5);
+    expect(
+      serviceConfigSchema.safeParse({ ...validConfig, emptyBriefRetries: 0 })
+        .success,
+    ).toBe(false);
+  });
+
+  it('prints a declined build in the default phaseEnd template', () => {
+    expect(DEFAULT_TEMPLATE_STRINGS.phaseEnd).toContain(
+      '{{#if declined}}: build declined{{#if reason}} ({{reason}}){{/if}}{{/if}}',
+    );
+  });
+});

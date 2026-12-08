@@ -9,6 +9,7 @@ import { randomUUID } from 'node:crypto';
 import { copyFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 
+import { computeEma } from '../ema.js';
 import { toMetaError } from '../errors.js';
 import { hashText } from '../inputs/index.js';
 import type { MetaExecutor } from '../interfaces/index.js';
@@ -22,9 +23,14 @@ import type {
   PhaseName,
   PhaseState,
 } from '../schema/index.js';
+import type { BuilderDecline } from './parseOutput.js';
 
-/** Config a phase reads: core config plus the service's `defaultSteer`. */
-export type PhaseConfig = MetaConfig & Pick<ServiceConfig, 'defaultSteer'>;
+/**
+ * Config a phase reads: core config plus the service's `defaultSteer` and
+ * `emptyBriefRetries` (absent: the schema's default).
+ */
+export type PhaseConfig = MetaConfig &
+  Partial<Pick<ServiceConfig, 'defaultSteer' | 'emptyBriefRetries'>>;
 
 /** Callback for synthesis progress events. */
 export type ProgressCallback = (event: ProgressEvent) => void | Promise<void>;
@@ -41,6 +47,32 @@ export interface PhaseResult {
   error?: MetaError;
   /** Whether the full cycle is now complete (all phases fresh). */
   cycleComplete?: boolean;
+  /** The builder declined, and why (Decision 235). */
+  declined?: BuilderDecline;
+}
+
+/**
+ * The token count a successful phase records: `_<phase>Tokens` and its
+ * moving average `_<phase>TokensAvg` (#172), or nothing when the gateway
+ * reported none, so the last known values stand (Decisions 251(d),
+ * 292(c)).
+ *
+ * @param phase - The phase that ran.
+ * @param tokens - Its tokens, if known.
+ * @param current - The meta as read before the phase.
+ * @returns The updates to merge.
+ */
+export function tokenUpdates(
+  phase: PhaseName,
+  tokens: number | undefined,
+  current: MetaJson,
+): Partial<MetaJson> {
+  if (tokens === undefined) return {};
+  const avg = `_${phase}TokensAvg` as const;
+  return {
+    [`_${phase}Tokens`]: tokens,
+    [avg]: computeEma(tokens, current[avg]),
+  };
 }
 
 /** Shared base options for all finalize calls. */
@@ -72,19 +104,19 @@ export async function persistPhaseState(
   const lockPath = join(base.metaPath, '.lock');
   const metaJsonPath = join(base.metaPath, 'meta.json');
 
-  const merged: MetaJson = {
-    ...base.current,
-    ...updates,
-    _phaseState: phaseState,
-    _structureHash: base.structureHash,
-  };
+  // An update of undefined removes the key (`_error`, `_emptyBrief`).
+  const merged = Object.fromEntries(
+    Object.entries({
+      ...base.current,
+      ...updates,
+      _phaseState: phaseState,
+      _structureHash: base.structureHash,
+    }).filter(([, value]) => value !== undefined),
+  ) as MetaJson;
 
   if (!merged._id) {
     merged._id = randomUUID();
   }
-
-  // Clean undefined
-  if (merged._error === undefined) delete merged._error;
 
   await writeFile(lockPath, JSON.stringify(merged, null, 2) + '\n');
   await copyFile(lockPath, metaJsonPath);

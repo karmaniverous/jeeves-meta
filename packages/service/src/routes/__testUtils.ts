@@ -44,6 +44,7 @@ const DEFAULT_TEST_CONFIG: RouteDeps['config'] = {
   previewDeltaFilesCap: 50,
   serverUrl: 'http://127.0.0.1:1934',
   templates: { ...DEFAULT_TEMPLATE_STRINGS },
+  emptyBriefRetries: 3,
 };
 
 /** Default service stats for tests. */

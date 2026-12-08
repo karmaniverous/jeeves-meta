@@ -27,12 +27,12 @@ The service reads a JSON config file specified via `--config` flag or `JEEVES_ME
 | Field | Type | Default | Description |
 | --- | --- | --- | --- |
 | `port` | integer | `1938` | HTTP listen port (min 1, max 65535) |
-| `schedule` | string | `*/30 * * * *` | Cron expression for synthesis scheduling |
+| `schedule` | string | `0 * * * *` | Cron expression for synthesis scheduling (hourly; `*/30 * * * *` before 0.21.0) |
 | `reportChannel` | string | — | Gateway channel name (e.g. `slack`). Legacy: also used as target if `reportTarget` is unset. |
 | `reportTarget` | string | — | Channel/user ID to send progress messages to |
 | `serverUrl` | string (URL) | `http://127.0.0.1:1934` | jeeves-server base URL for progress report links |
 | `serverKey` | string | — | jeeves-server machine key seed for the resolve-path API (required from jeeves-server 3.15.0; see [Progress Links](#progress-links)). Redacted in `GET /config`. |
-| `templates.phaseStart` | string | `:gear: ...` | Template for phase start progress reports |
+| `templates.phaseStart` | string | `:gear: ...` | Template for phase start progress reports (see [Progress Templates](#progress-templates)) |
 | `templates.phaseEnd` | string | `:white_check_mark: ...` | Template for phase success progress reports |
 | `templates.phaseError` | string | `:x: ...` | Template for phase failure progress reports |
 | `watcherHealthIntervalMs` | integer | `60000` | Periodic watcher health check interval in ms (min 0). 0 = disabled. |
@@ -43,6 +43,7 @@ The service reads a JSON config file specified via `--config` flag or `JEEVES_ME
 | `stagingRetryDelayMs` | integer | `250` | Delay between staging file retry attempts in ms (min 0) |
 | `previewDeltaFilesCap` | integer | `50` | Maximum number of delta files included in `/preview` response (min 1) |
 | `defaultSteer` | string | — | Steering prompt for every meta without a `_steer` of its own. A meta's own `_steer` always wins; a blank value counts as unset. Hot-reloadable. Setting, changing or removing it re-runs the architect of each meta it applies to, one meta per tick, as change detection reaches them. |
+| `emptyBriefRetries` | integer | `3` | Consecutive empty architect briefs after which a meta is rejected (min 1; [#232](https://github.com/karmaniverous/jeeves-meta/issues/232)). Hot-reloadable. It is read when an empty brief is recorded, so changing it neither rejects nor lifts a meta already counted. |
 | `logging.level` | string | `"info"` | Log level (trace/debug/info/warn/error) |
 | `logging.file` | string | — | Log file path |
 
@@ -87,6 +88,20 @@ Progress reports link each entity through jeeves-server's `GET /api/resolve-path
 - **Network error or other HTTP error** (e.g. 404, path outside every server root): the link falls back to the raw path, as before.
 
 `serverKey` hot-reloads.
+
+## Progress Templates
+
+Each progress report is rendered with a Handlebars template from `templates`. A template left out of the config keeps its default.
+
+| Template | Default |
+| --- | --- |
+| `phaseStart` | `:gear: Started meta synthesis {{phase}} phase{{#if dirLink}} of <{{dirLink}}>{{/if}}` |
+| `phaseEnd` | `:white_check_mark: Completed meta synthesis {{phase}} phase ({{tokens}} tokens / {{seconds}}s){{#if declined}}: build declined{{#if reason}} ({{reason}}){{/if}}{{/if}}{{#if metaLink}} at <{{metaLink}}>{{/if}}` |
+| `phaseError` | `:x: Meta synthesis {{phase}} phase failed{{#if dirLink}} at <{{dirLink}}>{{/if}}\n   Error: {{error}}` |
+
+Every template receives `phase` (upper case), `dirPath`, `metaPath`, `dirLink` and `metaLink` (all empty when jeeves-server refuses `serverKey`; see [Progress Links](#progress-links)). `phaseEnd` also receives `tokens` (`unknown` when the gateway reported none), `seconds`, `declined` (true when the builder declined the build) and `reason` (why it declined; empty unless `declined`); `phaseError` receives `seconds` and `error`.
+
+In 0.21.0 `phaseEnd` gained `declined` and `reason`, and the default template prints them. A custom `phaseEnd` template that ignores them keeps working unchanged.
 
 ## Prompt System
 

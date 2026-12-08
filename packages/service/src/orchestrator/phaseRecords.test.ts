@@ -216,7 +216,7 @@ describe('runBuilder records _inputs.builder', () => {
     expect(stored()._content).toBe('built');
   });
 
-  it('on ANNOUNCE_SKIP, keeping _content and the last build brief', async () => {
+  it('on a decline (ANNOUNCE_SKIP), keeping _content and the brief', async () => {
     spawn.mockResolvedValue({ output: 'ANNOUNCE_SKIP', tokens: 5 });
     const lastBuild = {
       startedAt: '2026-12-01T00:00:00.000Z',
@@ -226,7 +226,12 @@ describe('runBuilder records _inputs.builder', () => {
     };
     await runBuilder(
       node,
-      { ...meta, _content: 'kept', _inputs: { builder: lastBuild } },
+      {
+        ...meta,
+        _builder: 'the old brief',
+        _content: 'kept',
+        _inputs: { builder: lastBuild },
+      },
       builderOwed,
       config,
       executor,
@@ -235,7 +240,7 @@ describe('runBuilder records _inputs.builder', () => {
     );
     expect(stored()._content).toBe('kept');
     const record = stored()._inputs?.builder;
-    // Nothing was built from the new brief, so its hash is not recorded.
+    // A decline is allowed only for the brief the last build ran with.
     expect(record?.brief).toBe(hashText('the old brief'));
     expect(record?.startedAt).not.toBe(lastBuild.startedAt);
     expect(record?.childContent).toEqual({

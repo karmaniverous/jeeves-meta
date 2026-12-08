@@ -104,7 +104,7 @@ Full example with all optional fields:
   "defaultArchitect": "@file:prompts/architect.md",
   "defaultCritic": "@file:prompts/critic.md",
   "port": 1938,
-  "schedule": "*/30 * * * *",
+  "schedule": "0 * * * *",
   "reportChannel": "C0AK9D0GL5A",
   "metaProperty": { "_meta": "current" },
   "logging": { "level": "info" }

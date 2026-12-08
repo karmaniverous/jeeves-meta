@@ -26,4 +26,8 @@ export {
   phaseFailed,
   phaseRunning,
 } from './phaseTransitions.js';
-export { isRejected, resolvePhaseState } from './resolvePhaseState.js';
+export {
+  EMPTY_BRIEF_REJECTED,
+  isRejected,
+  resolvePhaseState,
+} from './resolvePhaseState.js';

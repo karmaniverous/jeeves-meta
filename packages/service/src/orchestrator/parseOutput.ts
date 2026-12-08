@@ -49,72 +49,104 @@ export function parseArchitectOutput(output: string): string {
  * @returns Parsed builder output, or null if output is not valid builder JSON.
  */
 export function parseBuilderOutput(output: string): BuilderOutput | null {
+  return findJsonObject(output, toBuilderOutput);
+}
+
+/** A builder's decline (Decisions 235, 247). */
+export interface BuilderDecline {
+  /** Why the inputs bring no significant change; `ANNOUNCE_SKIP` for the sentinel. */
+  reason: string;
+}
+
+/**
+ * Parse a builder decline: `{ "_unchanged": true, "reason": "…" }`, found
+ * as builder JSON is, or an output of exactly `ANNOUNCE_SKIP` (Decision
+ * 247). A missing or non-string reason reads as empty. An output that
+ * also holds valid builder JSON anywhere is a build, not a decline, so a
+ * synthesis is never discarded for a decline the model only considered.
+ *
+ * @param output - Raw subprocess output.
+ * @returns The decline, or null when the output is not one.
+ */
+export function parseBuilderDecline(output: string): BuilderDecline | null {
+  if (output.trim() === ANNOUNCE_SKIP) return { reason: ANNOUNCE_SKIP };
+  if (parseBuilderOutput(output)) return null;
+  return findJsonObject(output, (parsed) =>
+    parsed['_unchanged'] === true
+      ? {
+          reason: typeof parsed['reason'] === 'string' ? parsed['reason'] : '',
+        }
+      : null,
+  );
+}
+
+/**
+ * Find the first JSON object in raw output that `accept` turns into a
+ * result: the whole output, then fenced blocks (last first), then the
+ * outermost braces.
+ */
+function findJsonObject<T>(
+  output: string,
+  accept: (parsed: Record<string, unknown>) => T | null,
+): T | null {
   const trimmed = stripSentinel(output);
+  const candidates = [trimmed];
 
-  // Strategy 1: Try to parse the entire output as JSON directly
-  const direct = tryParseJson(trimmed);
-  if (direct) return direct;
-
-  // Strategy 2: Try all fenced code blocks (last match first — models often narrate then output)
+  // Fenced code blocks, last first: models often narrate, then output.
   const fencePattern = /```(?:json)?\s*([\s\S]*?)```/g;
-  const fenceMatches: string[] = [];
+  const fences: string[] = [];
   let match: RegExpExecArray | null;
   while ((match = fencePattern.exec(trimmed)) !== null) {
-    fenceMatches.push(match[1].trim());
+    fences.push(match[1].trim());
   }
-  // Try last fence first (most likely to be the actual output)
-  for (let i = fenceMatches.length - 1; i >= 0; i--) {
-    const result = tryParseJson(fenceMatches[i]);
-    if (result) return result;
-  }
+  candidates.push(...fences.reverse());
 
-  // Strategy 3: Find outermost { ... } braces
   const firstBrace = trimmed.indexOf('{');
   const lastBrace = trimmed.lastIndexOf('}');
-  if (firstBrace !== -1 && lastBrace > firstBrace) {
-    const result = tryParseJson(trimmed.substring(firstBrace, lastBrace + 1));
+  if (firstBrace !== -1 && lastBrace > firstBrace)
+    candidates.push(trimmed.substring(firstBrace, lastBrace + 1));
+
+  for (const candidate of candidates) {
+    const parsed = tryParseObject(candidate);
+    const result = parsed && accept(parsed);
     if (result) return result;
   }
-
-  // All JSON strategies failed — not valid builder output
   return null;
 }
 
-/** Try to parse a string as JSON and extract builder output fields. */
-function tryParseJson(str: string): BuilderOutput | null {
+/** Parse a string as a JSON object, or null. */
+function tryParseObject(str: string): Record<string, unknown> | null {
   try {
     const raw: unknown = JSON.parse(str);
-    if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) {
-      return null;
-    }
-
-    const parsed = raw as Record<string, unknown>;
-
-    // Extract _content
-    const content =
-      typeof parsed['_content'] === 'string'
-        ? parsed['_content']
-        : typeof parsed['content'] === 'string'
-          ? parsed['content']
-          : null;
-
-    if (content === null) return null;
-
-    // Extract _state (the ONLY underscore key the builder is allowed to set)
-    const state = '_state' in parsed ? parsed['_state'] : undefined;
-
-    // Extract non-underscore fields
-    const fields: Record<string, unknown> = {};
-    for (const [key, value] of Object.entries(parsed)) {
-      if (!key.startsWith('_') && key !== 'content') {
-        fields[key] = value;
-      }
-    }
-
-    return { content, fields, ...(state !== undefined ? { state } : {}) };
+    return typeof raw === 'object' && raw !== null && !Array.isArray(raw)
+      ? (raw as Record<string, unknown>)
+      : null;
   } catch {
     return null;
   }
+}
+
+/** Builder output fields from a parsed JSON object, or null without content. */
+function toBuilderOutput(
+  parsed: Record<string, unknown>,
+): BuilderOutput | null {
+  const content =
+    typeof parsed['_content'] === 'string'
+      ? parsed['_content']
+      : typeof parsed['content'] === 'string'
+        ? parsed['content']
+        : null;
+  if (content === null) return null;
+
+  // _state is the ONLY underscore key the builder is allowed to set.
+  const state = '_state' in parsed ? parsed['_state'] : undefined;
+
+  const fields: Record<string, unknown> = {};
+  for (const [key, value] of Object.entries(parsed)) {
+    if (!key.startsWith('_') && key !== 'content') fields[key] = value;
+  }
+
+  return { content, fields, ...(state !== undefined ? { state } : {}) };
 }
 
 /**
