@@ -1,6 +1,7 @@
 /**
- * Croner-based scheduler that discovers the highest-priority ready phase
- * across the corpus each tick and enqueues it for execution.
+ * Croner-based scheduler: each tick auto-seeds, then picks the meta to
+ * synthesize next and enqueues it; the queue's runner runs its full
+ * cycle. Adaptive backoff and one catch-up tick after a long sequence.
  *
  * @module scheduler
  */
@@ -10,16 +11,13 @@ import type { Logger } from 'pino';
 
 import type { MetaCache } from '../cache.js';
 import type { WatcherClient } from '../interfaces/index.js';
-import {
-  buildPhaseCandidates,
-  selectPhaseCandidate,
-} from '../phaseState/index.js';
 import type { SynthesisQueue } from '../queue/index.js';
 import type { RuleRegistrar } from '../rules/index.js';
 import type { ServiceConfig } from '../schema/config.js';
-import { autoSeedPass } from '../seed/index.js';
 import { probeWatcher } from '../watcher-client/index.js';
-import { scanTier2, type TickCandidate } from './tier2.js';
+import { seedOne } from './seedOne.js';
+import { selectNext } from './selectNext.js';
+import type { TickCandidate } from './tier2.js';
 
 export type { TickCandidate } from './tier2.js';
 
@@ -45,6 +43,10 @@ export class Scheduler {
   private currentExpression: string;
   /** A picked path that owed nothing, skipped on the next tick (227). */
   private skipPath: string | null = null;
+  /** Whether a skipped tick armed the catch-up tick (Decision 280). */
+  private catchUpArmed = false;
+  /** Whether a tick is running. */
+  private ticking = false;
 
   constructor(
     config: ServiceConfig,
@@ -59,6 +61,7 @@ export class Scheduler {
     this.watcher = watcher;
     this.cache = cache;
     this.currentExpression = config.schedule;
+    queue.beforeDequeue(() => this.catchUp());
   }
 
   /** Set the rule registrar for watcher restart detection. */
@@ -84,6 +87,7 @@ export class Scheduler {
     this.job.stop();
     this.job = null;
     this.backoffMultiplier = 1;
+    this.catchUpArmed = false;
 
     this.logger.info('Scheduler stopped');
   }
@@ -132,14 +136,58 @@ export class Scheduler {
   }
 
   /**
-   * Single tick: discover the highest-priority ready phase and enqueue it.
-   *
-   * Applies adaptive backoff when no candidates are found.
+   * Run the catch-up tick if one is armed: after a sequence, before the
+   * queue's next dequeue (Decisions 264, 283(b)). At most one.
    */
-  private async tick(): Promise<void> {
-    this.tickCount++;
+  async catchUp(): Promise<void> {
+    if (!this.catchUpArmed) return;
+    this.catchUpArmed = false;
+    await this.tick(true);
+  }
+
+  /**
+   * One tick (#231; Decisions 227, 240, 249, 264, 280, 283). Auto-seed
+   * runs first and queues at most one new meta. A tick that finds a
+   * sequence running or queued skips, without advancing the backoff
+   * count, and arms one catch-up if a sequence was already running when
+   * it began. Otherwise, unless backing off, it selects the next meta:
+   * Tier 2 then Tier 1, or Tier 1 alone on a catch-up tick, excluding a
+   * path skipped on the last tick.
+   *
+   * @param catchUp - Whether this is the catch-up tick.
+   */
+  private async tick(catchUp = false): Promise<void> {
+    // Ticks never overlap (4.1.2).
+    if (this.ticking) return;
+    this.ticking = true;
+    try {
+      await this.runTick(catchUp);
+    } finally {
+      this.ticking = false;
+    }
+  }
+
+  /** The body of {@link Scheduler.tick}. */
+  private async runTick(catchUp: boolean): Promise<void> {
+    const sequenceRunning = this.queue.guard.size > 0;
+
+    const seeded = await seedOne(this.config, this.watcher, this.logger);
+    if (seeded) {
+      this.resetBackoff();
+      this.queue.enqueue(seeded, 'scheduled');
+    }
+
+    if (this.queue.isProcessing()) {
+      if (sequenceRunning) this.catchUpArmed = true;
+      this.logger.info(
+        { sequenceRunning, catchUp: this.catchUpArmed },
+        'Tick skipped: a sequence is running or queued',
+      );
+      return;
+    }
 
     // Apply backoff: skip ticks when backing off
+    this.tickCount++;
     if (
       this.backoffMultiplier > 1 &&
       this.tickCount % this.backoffMultiplier !== 0
@@ -154,26 +202,7 @@ export class Scheduler {
       return;
     }
 
-    // Auto-seed pass: create .meta/ for matching directories
-    if (this.config.autoSeed.length > 0) {
-      try {
-        const result = await autoSeedPass(
-          this.config.autoSeed,
-          this.watcher,
-          this.logger,
-        );
-        if (result.seeded > 0) {
-          this.logger.info(
-            { seeded: result.seeded },
-            'Auto-seed pass completed',
-          );
-        }
-      } catch (err) {
-        this.logger.warn({ err }, 'Auto-seed pass failed');
-      }
-    }
-
-    const candidate = await this.discoverNextPhase();
+    const candidate = await this.discoverNextPhase(catchUp);
 
     if (!candidate) {
       this.backoffMultiplier = Math.min(
@@ -193,7 +222,7 @@ export class Scheduler {
       'Enqueued phase candidate',
     );
 
-    // Opportunistic watcher restart detection
+    // Opportunistic watcher restart detection (Decision 116)
     if (this.registrar) {
       const probe = await probeWatcher(this.config.watcherUrl, 3000);
       if (probe.uptime !== undefined) {
@@ -207,39 +236,29 @@ export class Scheduler {
   }
 
   /**
-   * Discover the highest-priority ready phase across the corpus.
+   * Select the next meta with the shared selection function (task 19),
+   * excluding the path skipped on the last tick.
    *
-   * Uses phase-state-aware scheduling: priority order is
-   * critic (band 1) \> builder (band 2) \> architect (band 3),
-   * with weighted staleness as tiebreaker within a band.
+   * @param catchUp - Skip Tier 2 (a catch-up tick).
    */
-  private async discoverNextPhase(): Promise<TickCandidate | null> {
+  private async discoverNextPhase(
+    catchUp: boolean,
+  ): Promise<TickCandidate | null> {
+    const skip = this.skipPath;
+    this.skipPath = null;
     try {
       const result = await this.cache.get(this.config, this.watcher);
-      const skip = this.skipPath;
-      this.skipPath = null;
-
-      const candidates = buildPhaseCandidates(
-        result.entries.filter((e) => e.node.metaPath !== skip),
-        this.config.architectEvery,
+      const entries = result.entries.filter((e) => e.node.metaPath !== skip);
+      const { winner, wrote } = await selectNext(
+        entries,
+        { config: this.config, watcher: this.watcher, logger: this.logger },
+        {
+          skipTier2: catchUp,
+          isGuarded: (path) => this.queue.guard.has(path),
+        },
       );
-
-      const winner = selectPhaseCandidate(candidates, this.config.depthWeight);
-
-      if (!winner) {
-        const { hit, wrote } = await scanTier2(
-          candidates,
-          {
-            config: this.config,
-            watcher: this.watcher,
-            logger: this.logger,
-          },
-          { isGuarded: (path) => this.queue.guard.has(path) },
-        );
-        if (wrote) this.cache.invalidate();
-        return hit;
-      }
-
+      if (wrote) this.cache.invalidate();
+      if (!winner) return null;
       return {
         path: winner.node.metaPath,
         phase: winner.owedPhase,

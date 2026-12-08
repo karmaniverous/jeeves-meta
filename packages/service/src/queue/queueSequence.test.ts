@@ -81,3 +81,25 @@ describe('closing the queue', () => {
     await expect(new SynthesisQueue(logger).close()).resolves.toBeUndefined();
   });
 });
+
+describe('the before-dequeue callback', () => {
+  it('runs after each sequence, before the next dequeue; a failure is logged', async () => {
+    const queue = new SynthesisQueue(logger);
+    const order: string[] = [];
+    queue.beforeDequeue(() => {
+      order.push('before');
+      return Promise.reject(new Error('tick failed'));
+    });
+    queue.enqueue('/a');
+    queue.enqueue('/b');
+    await queue.processQueue(({ path }) => {
+      order.push(path);
+      return Promise.resolve();
+    });
+    expect(order).toEqual(['/a', 'before', '/b', 'before']);
+    expect(logger.error).toHaveBeenCalledWith(
+      expect.objectContaining({ err: expect.any(Error) as Error }),
+      'Before-dequeue callback failed',
+    );
+  });
+});

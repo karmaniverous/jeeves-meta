@@ -61,6 +61,7 @@ export class SynthesisQueue {
   private processing = false;
   private logger: Logger;
   private onEnqueueCallback: (() => void) | null = null;
+  private beforeDequeueCallback: (() => Promise<void>) | null = null;
   /** The paths a sequence is running on (Decision 242). */
   readonly guard = new SequenceGuard();
   /** The running sequence's abort flag (Decisions 243, 256). */
@@ -77,6 +78,14 @@ export class SynthesisQueue {
   /** Set a callback to invoke when a new (non-duplicate) item is enqueued. */
   onEnqueue(callback: () => void): void {
     this.onEnqueueCallback = callback;
+  }
+
+  /**
+   * Set a callback run after each sequence, before the next dequeue: the
+   * scheduler's catch-up tick (Decision 283(b)).
+   */
+  beforeDequeue(callback: () => Promise<void>): void {
+    this.beforeDequeueCallback = callback;
   }
 
   // ── Enqueue / dequeue ──────────────────────────────────────────────
@@ -139,12 +148,7 @@ export class SynthesisQueue {
     return this.entries.length;
   }
 
-  /**
-   * Remove all pending items from the queue.
-   * Does not affect the currently-running item.
-   *
-   * @returns The number of items removed.
-   */
+  /** Remove all pending items, not the running one; returns how many. */
   clear(): number {
     const count = this.entries.length;
     this.entries = [];
@@ -260,6 +264,16 @@ export class SynthesisQueue {
     return this.processingDone;
   }
 
+  /** Run the before-dequeue callback; a failure is logged. */
+  private async runBeforeDequeue(): Promise<void> {
+    if (this.closed || !this.beforeDequeueCallback) return;
+    try {
+      await this.beforeDequeueCallback();
+    } catch (err) {
+      this.logger.error({ err }, 'Before-dequeue callback failed');
+    }
+  }
+
   /** Run entries until the queue is empty or closed. */
   private async drain(
     synthesizeFn: (entry: QueueEntry) => Promise<void>,
@@ -273,6 +287,7 @@ export class SynthesisQueue {
           this.logger.error({ path: next.path, err }, 'Synthesis failed');
         }
         this.clearCurrentPhase();
+        await this.runBeforeDequeue();
         next = this.closed ? undefined : this.dequeue();
       }
     } finally {
