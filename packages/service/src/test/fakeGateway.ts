@@ -24,7 +24,12 @@ export type FakeSession = Record<string, unknown> | undefined;
 export interface FakeGatewayScript {
   /** Output file content; omit for a session that writes no file. */
   output?: string;
-  /** The poll on which the output file is written. Default 1. */
+  /**
+   * Output file content per spawn, in spawn order, for a sequence of
+   * phases; a spawn past the end uses {@link FakeGatewayScript.output}.
+   */
+  outputs?: string[];
+  /** The poll after its spawn on which the output file is written. Default 1. */
   writeOnPoll?: number;
   /** The session's `sessions_list` entry at a poll. Default `done`. */
   session?: (poll: number) => FakeSession;
@@ -102,6 +107,8 @@ export interface FakeGateway {
 export function installFakeGateway(script: FakeGatewayScript): FakeGateway {
   const calls: FakeGateway['calls'] = [];
   let polls = 0;
+  let spawns = 0;
+  let pollsSinceSpawn = 0;
   let outputPath: string | undefined;
 
   vi.stubGlobal('fetch', (_url: string, init: RequestInit) => {
@@ -114,6 +121,8 @@ export function installFakeGateway(script: FakeGatewayScript): FakeGateway {
       case 'sessions_spawn': {
         const task = body.args.task as string;
         outputPath = /Write tool at:\n(\S+)/.exec(task)?.[1];
+        spawns++;
+        pollsSinceSpawn = 0;
         return reply({ details: { childSessionKey: FAKE_SESSION_KEY } });
       }
       case 'sessions_history': {
@@ -124,12 +133,14 @@ export function installFakeGateway(script: FakeGatewayScript): FakeGateway {
       }
       case 'sessions_list': {
         polls++;
+        pollsSinceSpawn++;
+        const output = script.outputs?.[spawns - 1] ?? script.output;
         if (
-          script.output !== undefined &&
+          output !== undefined &&
           outputPath &&
-          polls === (script.writeOnPoll ?? 1)
+          pollsSinceSpawn === (script.writeOnPoll ?? 1)
         )
-          writeFileSync(outputPath, script.output);
+          writeFileSync(outputPath, output);
         const session = script.session
           ? script.session(polls)
           : { status: 'done', totalTokens: 100 };

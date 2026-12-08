@@ -18,7 +18,11 @@ vi.mock('@karmaniverous/jeeves', async (importOriginal) => ({
 
 import { hashText } from '../inputs/index.js';
 import type { MetaJson } from '../schema/index.js';
-import { makePhaseHarness, type PhaseHarness } from '../test/phaseHarness.js';
+import {
+  makePhaseHarness,
+  type PhaseHarness,
+  spawnedPhases,
+} from '../test/phaseHarness.js';
 
 let h: PhaseHarness;
 
@@ -71,7 +75,7 @@ describe('an allowed decline', () => {
     });
 
     expect(builderTask(gateway)).toContain('## DECLINING');
-    expect(result.phaseResult).toMatchObject({
+    expect(result.phases[0]?.result).toMatchObject({
       declined: { reason: 'nothing new' },
       cycleComplete: true,
     });
@@ -95,7 +99,9 @@ describe('an allowed decline', () => {
   it('reads an output of exactly ANNOUNCE_SKIP as a decline', async () => {
     h.write(owingBuilder('the brief'));
     const { result } = await h.run({ output: 'ANNOUNCE_SKIP' });
-    expect(result.phaseResult?.declined).toEqual({ reason: 'ANNOUNCE_SKIP' });
+    expect(result.phases[0]?.result.declined).toEqual({
+      reason: 'ANNOUNCE_SKIP',
+    });
     expect(h.stored()._phaseState?.critic).toBe('fresh');
   });
 });
@@ -106,10 +112,13 @@ describe('an output with both a decline and a build', () => {
     const output =
       'I considered:\n```json\n{"_unchanged": true, "reason": "maybe"}\n```\n' +
       'but chose:\n```json\n{"_content": "rebuilt"}\n```';
-    const { result } = await h.run({ output });
-    expect(result.phaseResult?.declined).toBeUndefined();
+    const { gateway, result } = await h.run({
+      outputs: [output, 'feedback'],
+    });
+    expect(result.phases[0]?.result.declined).toBeUndefined();
     expect(h.stored()._content).toBe('rebuilt');
-    expect(h.stored()._phaseState?.critic).toBe('pending');
+    // A build leaves the critic owed, so the sequence runs it.
+    expect(spawnedPhases(gateway)).toEqual(['BUILDER', 'CRITIC']);
   });
 });
 

@@ -12,6 +12,11 @@ export interface MetaSpawnOptions {
   label?: string;
   /** Thinking level (e.g. "low", "medium", "high"). */
   thinking?: string;
+  /**
+   * The sequence's abort signal (Decision 243): an abort before or during
+   * the spawn ends it with `SpawnAbortedError`.
+   */
+  signal?: AbortSignal;
 }
 
 /** Result of a spawn call, including optional token usage. */
@@ -48,9 +53,8 @@ export interface MetaExecutor {
   spawn(task: string, options?: MetaSpawnOptions): Promise<MetaSpawnResult>;
 
   /**
-   * Whether the executor has been aborted by the operator.
-   * When true, runPhase catch blocks should skip persisting _error
-   * because the abort route has already written the correct state.
+   * Whether the executor has been aborted by the operator. A phase that
+   * fails while it is set records `_error.code` `ABORT`.
    */
   readonly aborted?: boolean;
 

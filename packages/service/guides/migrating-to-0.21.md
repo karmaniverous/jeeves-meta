@@ -4,7 +4,58 @@ title: Migrating to 0.21
 
 # Migrating to jeeves-meta 0.21
 
-Service 0.21.0 detects changes against what each synthesis phase last ran with, rather than against `_generatedAt` and the latest archive. This guide lists what an operator sees change and what to review.
+Service 0.21.0 runs a full synthesis cycle per tick and per manual trigger, and detects changes against what each synthesis phase last ran with, rather than against `_generatedAt` and the latest archive. This guide lists the upgrade steps, what an operator sees change, and what to review.
+
+## Upgrade steps
+
+Do these when you upgrade. The first two are required.
+
+1. **Disable synthesis of the report channel's archive** (required, [#241](https://github.com/karmaniverous/jeeves-meta/issues/241)). If progress reports go to a channel (`reportTarget`, or `reportChannel` alone) whose message archive is indexed, and a meta covers that archive, the service synthesizes its own progress log at full token cost. With a full cycle per tick that cost arrives three phases at a time. Use a dedicated report channel, then follow the plugin SKILL's procedure (Progress Reporting): disable every meta under the channel's archive (`meta_update` with `_disabled: true`; `_disabled` is not inherited), seed and disable the channel's own meta if it has none, and keep `autoSeed` rules from seeding inside the archive.
+2. **Remove archive snapshots from the watcher index** (required): see [below](#remove-archive-snapshots-from-the-watcher-index).
+3. **Review `schedule`**: an explicit `*/30 * * * *` now runs a full cycle every 30 minutes. See [The default schedule is hourly](#the-default-schedule-is-hourly).
+4. **Review `skipUnchanged: false`**, which now rebuilds continuously. See [`skipUnchanged: false` now has an effect](#skipunchanged-false-now-has-an-effect).
+5. **Remove `metaArchiveProperty`** before 4.0.0, which removes the key.
+6. Optionally set `defaultSteer` and `emptyBriefRetries`.
+
+## A full cycle per tick and per trigger
+
+Each scheduler tick picks one meta and runs every phase it owes back to back, until it is fully fresh ([#257](https://github.com/karmaniverous/jeeves-meta/issues/257)): two phases when the architect does not run, three when it does. 0.20 ran one phase per tick, so a meta took up to three ticks, and stayed half-synthesized between them. A manual trigger (`meta_trigger`, CLI `synthesize`, `POST /synthesize`) runs the same full cycle; its `owedPhase` names the first phase.
+
+- The sequence stops at the first failure; later phases are left as they are, and the failed phase alone is retried on a later tick. It also stops when the builder declines, when the operator aborts, and when a scheduled meta is set `_disabled` while it runs (a manual trigger runs a `_disabled` meta to the end).
+- Each phase runs at most once per sequence, so a meta that completes its cycle and reaches `architectEvery` re-runs its architect on a later tick, not in the same one.
+- A `PATCH` or a hot-reloaded config key applies from the sequence's next phase.
+- A restart mid-sequence does not resume it: each finished phase is saved, and the half-finished meta is picked first.
+- `GET /status` reports `serviceState: synthesizing` for the whole sequence, and `GET /queue`'s `current` stays set: its `phase` is the running phase, or between phases the phase owed next. `POST /synthesize` for a meta whose sequence is running answers `alreadyQueued: true`.
+- Progress reports are still sent per phase.
+- A meta picked by the scheduler that owes no phase when it runs (a bug) is logged at `warn` and left out of the next tick's selection.
+- A meta whose scope has become empty (no files, children or cross-refs) is settled, every phase `fresh`, even when it has `_content`, which is kept. 0.20 settled only metas that had never been synthesized.
+- A meta whose `.meta/.lock` another process holds is skipped at `info`, and picked again on a later tick. A lock the service itself holds for a moment (change detection) is waited for, up to 10 seconds; if it is still held then, the sequence ends at `info` too. The sequence writes `meta.json` only while it holds the lock itself.
+
+The default schedule is hourly, so a busy instance completes about 24 cycles a day, roughly 0.20's phase throughput at every 30 minutes.
+
+## The tick: auto-seed first, then one catch-up
+
+Auto-seed now runs first on every tick, even while a sequence runs ([#231](https://github.com/karmaniverous/jeeves-meta/issues/231)), and queues one newly seeded meta at once; further new metas are picked by later ticks. A seed resets backoff to 1×. A tick that fires while a sequence is running only auto-seeds, then skips without counting towards backoff; when the sequence ends, one catch-up tick runs, so a sequence longer than the schedule interval costs no tick. A tick skipped only because of its own seed arms no catch-up, so a large seed is not drained back to back.
+
+## Abort and shutdown
+
+`POST /synthesize/abort` (`meta_queue` with action `abort`, CLI `abort`) now stops the whole sequence. A phase that is running is recorded `failed` with `_error.code` `ABORT` and retried on a later tick, as before; an abort between phases stops the sequence, marks nothing failed, and answers with the phase that would have run next. The abort no longer writes `meta.json` or removes the `.lock` itself: the sequence records the aborted phase and releases its lock.
+
+On SIGTERM or SIGINT the service stops the scheduler, drops queued entries, aborts the running sequence, waits up to 10 seconds for it to record the aborted phase, and exits. The aborted phase is retried after the restart.
+
+## `stats` count cycles
+
+`GET /status` `stats.totalSyntheses` now counts completed cycles (a critic success, or a declined build), not executed phases, and `lastCycleDurationMs` and `lastCycleAt` describe the last sequence that completed a cycle, from its start (its checks included) to its end. `totalErrors` and `totalTokens` still count phases. Dashboards or alerts built on `totalSyntheses` see it grow two to three times more slowly.
+
+## Roll-out and quiet intervals
+
+0.21 processes one meta per tick, so the changes below roll out gradually by design. At the hourly default each takes about one hour per affected meta (280 metas: about 12 days), and longer when other work competes for the ticks:
+
+- the one-time wave of pre-0.21 rollup rebuilds ([below](#pre-021-rollups-rebuild-once));
+- setting or changing `defaultSteer` ([below](#defaultsteer));
+- a large `autoSeed` pass: one new meta is queued by the tick that seeds it, the rest as later ticks pick them.
+
+Adaptive backoff is unchanged: a tick that finds nothing to do doubles the interval, up to 4×, and any successful phase or a seed resets it. At the hourly default, a quiet instance checks for work at least every 4 hours (every 2 hours at `*/30`). A manual trigger runs at once regardless.
 
 ## Edits are detected
 
@@ -88,7 +139,7 @@ Each `GET /metas` item gains `errorCode`: the meta's `_error.code`, or `null`. I
 
 `POST /synthesize` with a path that has no `.meta/meta.json` now answers 404 `META_NOT_FOUND` and queues nothing ([#247](https://github.com/karmaniverous/jeeves-meta/issues/247)). 0.20 answered 202 `queued` with `owedPhase: null`. A path whose `meta.json` exists but cannot be parsed is still queued. Check any script or automation that triggers paths it has not seeded.
 
-`POST /synthesize` with a path now saves what change detection finds before it answers, as the scheduler's Tier 2 pass does (the invalidated phase state, and a baseline for a meta that has none). A meta rejected for repeated empty briefs is lifted by a manual trigger: its error is cleared and it is queued with `owedPhase: architect`. Without a path, it selects the next meta as the scheduler does, change detection included.
+`POST /synthesize` with a path now saves what change detection finds before it answers, as the scheduler's Tier 2 pass does (the invalidated phase state, and a baseline for a meta that has none). A meta rejected for repeated empty briefs is lifted by a manual trigger: its error is cleared and it is queued with `owedPhase: architect`. Without a path, it selects the next meta as the scheduler does, change detection included. A path whose sequence is running answers `alreadyQueued: true` and saves nothing; change detection, with or without a path, skips the metas a sequence holds.
 
 ## `/preview` reports edits and child changes
 
@@ -111,13 +162,17 @@ Dropping the rule does not stop the watcher indexing archive snapshots: the watc
 
 Regenerating the watcher config with jeeves-tools before [jeeves-tools#265](https://github.com/karmaniverous/jeeves-tools/issues/265) ships writes the old `ignored` list and undoes step 1; check `watch.ignored` after any regeneration, and repeat both steps if the entry is gone.
 
+## A `PATCH` during a synthesis survives
+
+Each phase write now merges its results onto `meta.json` as it is when the phase ends, not as it was when the phase started, so a `PATCH /metas/:path` (or `meta_update`) made while a phase runs is kept. 0.20 overwrote it with the copy the phase had read. Each write also logs, at `debug`, which step wrote it, the `_generatedAt` on disk and in memory, and whether `_content` changed; at `info` when `meta.json` changed while the phase ran ([#212](https://github.com/karmaniverous/jeeves-meta/issues/212) diagnostics).
+
 ## New `meta.json` fields
 
 `_inputs` (what each phase last ran with, as hashes and start times) and `_emptyBrief` (consecutive empty architect briefs) are engine-managed. Do not edit them; `PATCH /metas/:path` rejects them. `_inputs` never appears in an API body, even when `fields=` names it, nor in archive entries. `_emptyBrief` appears in `GET /metas/:path` only, not in the `PATCH /metas/:path` reply.
 
-## Reply changes from 0.19.0 so far
+## Reply changes from 0.19.0
 
-The service's replay test checks every route against what 0.19.0 sent. These are its departures so far, each described above:
+The service's replay test checks every route against what 0.19.0 sent. These are all of 0.21's departures, each described above; the full cycle, the tick, abort and `stats` change no replayed reply:
 
 - `POST /synthesize` with an unknown path: 404 `META_NOT_FOUND`, not 202.
 - `GET /metas` items: a new `errorCode` field.

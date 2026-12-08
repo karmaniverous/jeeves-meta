@@ -12,8 +12,9 @@ import type { MetaConfig, MetaJson } from '../schema/index.js';
 import { persistPhaseState } from './runPhase.js';
 
 /**
- * Check whether a meta has an empty scope — no source files, no children,
- * no cross-refs, and no prior content. Matches §3.9 empty-scope criteria.
+ * Check whether a meta has an empty scope: no source files, no children
+ * and no cross-refs. A meta whose scope has become empty is settled even
+ * when it has `_content`, which is kept (Decision 265(c)).
  */
 export function isEmptyScope(
   scopeFiles: string[],
@@ -23,14 +24,14 @@ export function isEmptyScope(
   return (
     scopeFiles.length === 0 &&
     node.children.length === 0 &&
-    (!meta._crossRefs || meta._crossRefs.length === 0) &&
-    !meta._content
+    (!meta._crossRefs || meta._crossRefs.length === 0)
   );
 }
 
 /**
- * Handle an empty-scope meta: set all phases fresh, bump _generatedAt.
- * Prevents perpetual staleness without wasting tokens on synthesis.
+ * Handle an empty-scope meta: set all phases fresh, bump _generatedAt, and
+ * keep `_content` and everything else. Prevents perpetual staleness
+ * without wasting tokens on synthesis.
  */
 export async function handleEmptyScope(
   node: MetaNode,
@@ -45,12 +46,14 @@ export async function handleEmptyScope(
       current: currentMeta,
       config,
       structureHash,
+      caller: 'emptyScope',
+      logger,
     },
     freshPhaseState(),
     { _generatedAt: new Date().toISOString() },
   );
   logger?.info(
     { path: node.ownerPath },
-    'Empty scope — set all phases fresh, bumped _generatedAt',
+    'Empty scope: set all phases fresh, bumped _generatedAt',
   );
 }

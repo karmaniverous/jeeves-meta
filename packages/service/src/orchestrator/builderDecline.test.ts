@@ -107,12 +107,11 @@ describe('what a decline writes', () => {
     ).toEqual({ architect: 'fresh', builder: 'fresh', critic: 'fresh' });
   });
 
-  it('bumps _generatedAt, counts the cycle and clears the error', () => {
+  it('bumps _generatedAt and clears the error; the runner counts the cycle', () => {
     const before = Date.now();
-    const updates = declineUpdates(built({ _synthesisCount: 4 }));
-    expect(updates._synthesisCount).toBe(5);
+    const updates = declineUpdates();
     expect(Date.parse(updates._generatedAt!)).toBeGreaterThanOrEqual(before);
     expect('_error' in updates && updates._error === undefined).toBe(true);
-    expect(declineUpdates(built())._synthesisCount).toBe(1);
+    expect(updates).not.toHaveProperty('_synthesisCount');
   });
 });

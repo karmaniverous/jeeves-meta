@@ -2,7 +2,13 @@
  * @module routes/queue.test
  */
 
-import { existsSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
+import {
+  existsSync,
+  mkdirSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
@@ -62,46 +68,57 @@ describe('queue routes', () => {
     expect(res.json()).toEqual({ status: 'idle' });
   });
 
-  it('POST /synthesize/abort aborts the executor and releases the lock', async () => {
+  it('POST /synthesize/abort sets the sequence flag and aborts the executor, writing nothing', async () => {
     const root = join(tmpdir(), `jeeves-meta-queue-${Date.now().toString()}`);
     const ownerDir = join(root, 'owner');
     const metaDir = join(ownerDir, '.meta');
     mkdirSync(metaDir, { recursive: true });
-    writeFileSync(
-      join(metaDir, 'meta.json'),
-      JSON.stringify({
-        _phaseState: {
-          architect: 'fresh',
-          builder: 'running',
-          critic: 'stale',
-        },
-      }),
-    );
+    const meta = JSON.stringify({
+      _phaseState: { architect: 'fresh', builder: 'running', critic: 'stale' },
+    });
+    writeFileSync(join(metaDir, 'meta.json'), meta);
     writeFileSync(
       join(metaDir, '.lock'),
       JSON.stringify({ _lockPid: process.pid, _lockStartedAt: new Date() }),
     );
 
     const queue = new SynthesisQueue(makeTestLogger());
+    const signal = queue.beginSequence();
     queue.setCurrentPhase(ownerDir, 'builder');
     const abort = vi.fn();
 
-    const deps = makeTestDeps({ queue, executor: { abort } });
-    const invalidate = vi.spyOn(deps.cache, 'invalidate');
-    app = createTestApp(deps);
+    app = createTestApp(makeTestDeps({ queue, executor: { abort } }));
     await app.ready();
 
     const res = await app.inject({ method: 'POST', url: '/synthesize/abort' });
     expect(res.statusCode).toBe(200);
-    const body = res.json<{ status: string; path: string; phase: string }>();
-    expect(body.status).toBe('aborted');
-    expect(body.path).toBe(ownerDir);
-    expect(body.phase).toBe('builder');
+    expect(res.json()).toEqual({
+      status: 'aborted',
+      path: ownerDir,
+      phase: 'builder',
+    });
+    expect(signal.aborted).toBe(true);
     expect(abort).toHaveBeenCalledTimes(1);
-    expect(existsSync(join(metaDir, '.lock'))).toBe(false);
-    // The failed phase is a write the cached meta list must not outlive.
-    expect(invalidate).toHaveBeenCalled();
+    // The runner records the aborted phase and keeps its lock (273(e)).
+    expect(readFileSync(join(metaDir, 'meta.json'), 'utf8')).toBe(meta);
+    expect(existsSync(join(metaDir, '.lock'))).toBe(true);
 
     rmSync(root, { recursive: true, force: true });
+  });
+
+  it('POST /synthesize/abort between phases answers the phase owed next (256)', async () => {
+    const queue = new SynthesisQueue(makeTestLogger());
+    queue.beginSequence();
+    queue.setCurrentPhase('/owner', 'builder');
+    queue.setNextPhase('critic');
+    app = createTestApp(makeTestDeps({ queue }));
+    await app.ready();
+
+    const res = await app.inject({ method: 'POST', url: '/synthesize/abort' });
+    expect(res.json()).toEqual({
+      status: 'aborted',
+      path: '/owner',
+      phase: 'critic',
+    });
   });
 });

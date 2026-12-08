@@ -13,6 +13,7 @@
 import type { Logger } from 'pino';
 
 import type { PhaseName } from '../schema/meta.js';
+import { normQueuePath, SequenceGuard } from './sequenceGuard.js';
 
 /**
  * Where a queue entry came from: the scheduler's tick, or a manual trigger
@@ -48,11 +49,6 @@ export interface QueueState {
 
 const DEPTH_WARNING_THRESHOLD = 3;
 
-/** Strip trailing .meta suffix for consistent path comparison. */
-function normQueuePath(p: string): string {
-  return p.endsWith('.meta') ? p.slice(0, -5).replace(/[/\\]$/, '') : p;
-}
-
 /**
  * Synthesis queue.
  *
@@ -65,6 +61,15 @@ export class SynthesisQueue {
   private processing = false;
   private logger: Logger;
   private onEnqueueCallback: (() => void) | null = null;
+  private beforeDequeueCallback: (() => Promise<void>) | null = null;
+  /** The paths a sequence is running on (Decision 242). */
+  readonly guard = new SequenceGuard();
+  /** The running sequence's abort flag (Decisions 243, 256). */
+  private sequenceAbort = new AbortController();
+  /** Set once the service shuts down: nothing more is dequeued. */
+  private closed = false;
+  /** The running {@link SynthesisQueue.processQueue}, if any. */
+  private processingDone: Promise<void> = Promise.resolve();
 
   constructor(logger: Logger) {
     this.logger = logger;
@@ -75,13 +80,21 @@ export class SynthesisQueue {
     this.onEnqueueCallback = callback;
   }
 
+  /**
+   * Set a callback run after each sequence, before the next dequeue: the
+   * scheduler's catch-up tick (Decision 283(b)).
+   */
+  beforeDequeue(callback: () => Promise<void>): void {
+    this.beforeDequeueCallback = callback;
+  }
+
   // ── Enqueue / dequeue ──────────────────────────────────────────────
 
   /**
    * Add an entry to the queue.
-   * Deduped by path. Returns position and whether already queued. When a
-   * queued path is enqueued again, `manual` wins over `scheduled`
-   * (Decision 282(g)).
+   * Deduped by path, against the queue and the sequence guard (Decision
+   * 256). Returns position and whether already queued. When a queued path
+   * is enqueued again, `manual` wins over `scheduled` (Decision 282(g)).
    *
    * @param path - The meta path.
    * @param origin - Where the entry comes from (default `scheduled`).
@@ -89,13 +102,8 @@ export class SynthesisQueue {
   enqueue(path: string, origin: QueueOrigin = 'scheduled'): EnqueueResult {
     const norm = normQueuePath(path);
 
-    // Check if currently executing
-    if (
-      this.currentPhaseItem &&
-      normQueuePath(this.currentPhaseItem.path) === norm
-    ) {
-      return { position: 0, alreadyQueued: true };
-    }
+    // A path a sequence is running on is already queued.
+    if (this.guard.has(path)) return { position: 0, alreadyQueued: true };
 
     // Check if already in queue
     const existing = this.entries.findIndex(
@@ -140,28 +148,26 @@ export class SynthesisQueue {
     return this.entries.length;
   }
 
-  /**
-   * Remove all pending items from the queue.
-   * Does not affect the currently-running item.
-   *
-   * @returns The number of items removed.
-   */
+  /** Remove all pending items, not the running one; returns how many. */
   clear(): number {
     const count = this.entries.length;
     this.entries = [];
     return count;
   }
 
-  /** Check whether a path is in the queue or currently being synthesized. */
+  /** Check whether a path is in the queue or in a running sequence. */
   has(path: string): boolean {
     const norm = normQueuePath(path);
-    if (
-      this.currentPhaseItem &&
-      normQueuePath(this.currentPhaseItem.path) === norm
-    ) {
-      return true;
-    }
+    if (this.guard.has(path)) return true;
     return this.entries.some((e) => normQueuePath(e.path) === norm);
+  }
+
+  /**
+   * Whether a sequence is running or waiting: the sequence guard or the
+   * queue is non-empty (Decision 279(e)).
+   */
+  isProcessing(): boolean {
+    return this.guard.size > 0 || this.entries.length > 0;
   }
 
   // ── Current-item tracking ──────────────────────────────────────────
@@ -175,6 +181,16 @@ export class SynthesisQueue {
     };
   }
 
+  /**
+   * Point `queue.current` at the next owed phase between phases, keeping
+   * the last phase's start time (Decision 256).
+   *
+   * @param phase - The phase the sequence owes next.
+   */
+  setNextPhase(phase: PhaseName): void {
+    if (this.currentPhaseItem) this.currentPhaseItem.phase = phase;
+  }
+
   /** Clear the current phase item. */
   clearCurrentPhase(): void {
     this.currentPhaseItem = null;
@@ -183,6 +199,36 @@ export class SynthesisQueue {
   /** The currently executing phase item, or null. */
   get currentPhase(): CurrentItem | null {
     return this.currentPhaseItem;
+  }
+
+  // ── Sequence abort and shutdown ───────────────────────────────────
+
+  /**
+   * Start a sequence: a fresh abort flag (Decision 256).
+   *
+   * @returns The signal the sequence observes.
+   */
+  beginSequence(): AbortSignal {
+    this.sequenceAbort = new AbortController();
+    return this.sequenceAbort.signal;
+  }
+
+  /** Abort the running sequence: its running phase, and every later one. */
+  requestAbort(): void {
+    this.sequenceAbort.abort();
+  }
+
+  /**
+   * Shut the queue: drop pending entries, dequeue nothing more, abort the
+   * running sequence.
+   *
+   * @returns Settles when the running sequence has ended.
+   */
+  close(): Promise<void> {
+    this.closed = true;
+    this.entries = [];
+    this.requestAbort();
+    return this.processingDone;
   }
 
   // ── Queue state ────────────────────────────────────────────────────
@@ -206,25 +252,43 @@ export class SynthesisQueue {
    * Re-entry is prevented: if already processing, the call returns
    * immediately. Errors are logged and do not block subsequent items.
    *
-   * @param synthesizeFn - Async function that performs synthesis for a path.
+   * @param synthesizeFn - Async function that runs one entry's sequence.
    */
-  async processQueue(
-    synthesizeFn: (path: string) => Promise<void>,
+  processQueue(
+    synthesizeFn: (entry: QueueEntry) => Promise<void>,
   ): Promise<void> {
-    if (this.processing) return;
+    if (this.processing || this.closed) return Promise.resolve();
 
     this.processing = true;
+    this.processingDone = this.drain(synthesizeFn);
+    return this.processingDone;
+  }
 
+  /** Run the before-dequeue callback; a failure is logged. */
+  private async runBeforeDequeue(): Promise<void> {
+    if (this.closed || !this.beforeDequeueCallback) return;
+    try {
+      await this.beforeDequeueCallback();
+    } catch (err) {
+      this.logger.error({ err }, 'Before-dequeue callback failed');
+    }
+  }
+
+  /** Run entries until the queue is empty or closed. */
+  private async drain(
+    synthesizeFn: (entry: QueueEntry) => Promise<void>,
+  ): Promise<void> {
     try {
       let next = this.dequeue();
       while (next) {
         try {
-          await synthesizeFn(next.path);
+          await synthesizeFn(next);
         } catch (err) {
           this.logger.error({ path: next.path, err }, 'Synthesis failed');
         }
         this.clearCurrentPhase();
-        next = this.dequeue();
+        await this.runBeforeDequeue();
+        next = this.closed ? undefined : this.dequeue();
       }
     } finally {
       this.clearCurrentPhase();

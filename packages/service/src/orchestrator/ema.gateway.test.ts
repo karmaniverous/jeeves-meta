@@ -61,11 +61,13 @@ describe('token averages (#172)', () => {
 
   it('cover the builder and the critic', async () => {
     h.write(owingBuilder({ _builderTokensAvg: 10 }));
-    await h.run({ output: '{"_content":"new"}', session: done(20) });
+    // One sequence: the builder, then the critic.
+    await h.run({
+      outputs: ['{"_content":"new"}', 'feedback'],
+      session: done(20),
+    });
     expect(h.stored()._builderTokensAvg).toBeCloseTo(13);
-
-    await h.run({ output: 'feedback', session: done(50) });
-    expect(h.stored()._criticTokensAvg).toBe(50);
+    expect(h.stored()._criticTokensAvg).toBe(20);
   });
 
   it('include a declined build', async () => {

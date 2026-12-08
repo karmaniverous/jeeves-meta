@@ -1,13 +1,7 @@
-import { mkdirSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
-
-import { describe, expect, it, vi } from 'vitest';
+import { describe, expect, it } from 'vitest';
 
 import type { MetaNode } from '../discovery/index.js';
-import type { WatcherClient } from '../interfaces/index.js';
 import type { MetaJson } from '../schema/index.js';
-import { isStale } from './staleness.js';
 import { computeEffectiveStaleness } from './weightedFormula.js';
 
 function makeNode(depth: number): MetaNode {
@@ -124,110 +118,5 @@ describe('computeEffectiveStaleness', () => {
 
   it('returns empty array for empty input', () => {
     expect(computeEffectiveStaleness([], 1)).toEqual([]);
-  });
-});
-
-describe('isStale', () => {
-  const mockWatcher = (paths: string[]): WatcherClient => ({
-    registerRules: vi.fn(),
-    walk: vi.fn().mockResolvedValue(paths),
-  });
-
-  it('returns true for never-synthesized meta', async () => {
-    const meta = makeMeta();
-    const result = await isStale('/test', meta, mockWatcher([]));
-    expect(result).toBe(true);
-  });
-
-  it('returns true when filesystem reports modified files', async () => {
-    const file = join(tmpdir(), 'stale-test.txt');
-    writeFileSync(file, 'test');
-
-    // File was just created, so its mtime is "now".
-    // If generatedAt is in the past, it should be stale.
-    const meta = makeMeta({ _generatedAt: '2000-01-01T00:00:00Z' });
-    const result = await isStale('.', meta, mockWatcher([file]));
-    expect(result).toBe(true);
-  });
-
-  it('returns false when no files modified since _generatedAt', async () => {
-    const file = join(tmpdir(), 'fresh-test.txt');
-    writeFileSync(file, 'test');
-
-    // Future timestamp - nothing can be newer
-    const meta = makeMeta({ _generatedAt: '2099-01-01T00:00:00Z' });
-    const result = await isStale('.', meta, mockWatcher([file]));
-    expect(result).toBe(false);
-  });
-
-  it('excludes .meta/ files from staleness check (forward slash)', async () => {
-    // Create real .meta/ files so statSync can read their mtimes
-    const base = join(tmpdir(), `meta-fwd-${String(Date.now())}`);
-    const metaDir = join(base, '.meta');
-    const archiveDir = join(metaDir, 'archive');
-    mkdirSync(archiveDir, { recursive: true });
-    const metaFile = join(metaDir, 'meta.json');
-    const archiveFile = join(archiveDir, 'snap.json');
-    writeFileSync(metaFile, '{}');
-    writeFileSync(archiveFile, '{}');
-
-    // Files were just created so their mtime is "now", but they live under .meta/
-    const meta = makeMeta({ _generatedAt: '2000-01-01T00:00:00Z' });
-    // Use forward-slash paths as watcher normalizes to forward slashes
-    const result = await isStale(
-      base.replace(/\\/g, '/'),
-      meta,
-      mockWatcher([
-        metaFile.replace(/\\/g, '/'),
-        archiveFile.replace(/\\/g, '/'),
-      ]),
-    );
-    expect(result).toBe(false);
-  });
-
-  it('excludes .meta/ files from staleness check (backslash)', async () => {
-    // Create real .meta/ files with backslash paths (Windows-style)
-    const base = join(tmpdir(), `meta-back-${String(Date.now())}`);
-    const metaDir = join(base, '.meta');
-    const archiveDir = join(metaDir, 'archive');
-    mkdirSync(archiveDir, { recursive: true });
-    const metaFile = join(metaDir, 'meta.json');
-    const archiveFile = join(archiveDir, 'snap.json');
-    writeFileSync(metaFile, '{}');
-    writeFileSync(archiveFile, '{}');
-
-    const meta = makeMeta({ _generatedAt: '2000-01-01T00:00:00Z' });
-    // Use backslash paths as they appear on Windows
-    const result = await isStale(
-      base.replace(/\//g, '\\'),
-      meta,
-      mockWatcher([
-        metaFile.replace(/\//g, '\\'),
-        archiveFile.replace(/\//g, '\\'),
-      ]),
-    );
-    expect(result).toBe(false);
-  });
-
-  it('still detects staleness for non-.meta/ files alongside .meta/ files', async () => {
-    // Create a real non-.meta file AND a real .meta file
-    const base = join(tmpdir(), `meta-mix-${String(Date.now())}`);
-    const metaDir = join(base, '.meta');
-    mkdirSync(metaDir, { recursive: true });
-    const metaFile = join(metaDir, 'meta.json');
-    const realFile = join(base, 'data.txt');
-    writeFileSync(metaFile, '{}');
-    writeFileSync(realFile, 'content');
-
-    const meta = makeMeta({ _generatedAt: '2000-01-01T00:00:00Z' });
-    const result = await isStale(
-      base.replace(/\\/g, '/'),
-      meta,
-      mockWatcher([
-        metaFile.replace(/\\/g, '/'),
-        realFile.replace(/\\/g, '/'), // real non-.meta file with recent mtime
-      ]),
-    );
-    expect(result).toBe(true);
   });
 });

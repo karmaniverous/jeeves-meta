@@ -18,13 +18,6 @@ import { normalizePath } from '../normalizePath.js';
 import type { MetaNode } from './types.js';
 
 /**
- * Get the scope path prefix for a meta node.
- */
-export function getScopePrefix(node: MetaNode): string {
-  return node.ownerPath;
-}
-
-/**
  * Filter a list of file paths to only those in scope for a meta node.
  *
  * Excludes:

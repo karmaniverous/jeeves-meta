@@ -10,7 +10,7 @@ description: >
 
 jeeves-meta is the Jeeves platform's knowledge synthesis engine. It discovers `.meta/` directories via the watcher's filesystem walk endpoint (`POST /walk`), gathers context from co-located source files, and uses a three-step LLM process (architect, builder, critic) to produce structured synthesis artifacts.
 
-Each meta entity carries a **phase-state machine** (`_phaseState`) tracking the state of each phase independently: `fresh`, `stale`, `pending`, `running`, or `failed`. The scheduler picks **one phase per tick** across the entire corpus (critic > builder > architect priority), enabling surgical retries of failed phases without re-running the full pipeline.
+Each meta entity carries a **phase-state machine** (`_phaseState`) tracking the state of each phase independently: `fresh`, `stale`, `pending`, `running`, or `failed`. The scheduler picks **one meta per tick** across the entire corpus (by the phase it owes: critic > builder > architect priority) and runs every phase it owes back to back, a full cycle. A sequence stops at its first failure, and only the failed phase is retried on a later tick, so a failure never re-runs the full pipeline.
 
 **Requires:** jeeves-watcher ≥ 0.10.0 (provides `POST /walk` and auto rules-reindex on registration).
 
@@ -50,7 +50,7 @@ Forecast for the next synthesis candidate: it runs change detection and the owed
 
 ### meta_trigger
 
-Enqueue a synthesis for a specific meta or the meta the scheduler would pick next. The synthesis runs asynchronously in the service queue; the tool returns immediately with the queue position. Only one phase runs per tick (the owed phase). Includes `owedPhase` in the response showing which phase will execute. A path with no `.meta/meta.json` fails with `META_NOT_FOUND` (404) and queues nothing. A meta rejected for repeated empty architect briefs is lifted by a trigger: its error is cleared and it is queued with `owedPhase: architect`.
+Enqueue a synthesis for a specific meta or the meta the scheduler would pick next. The synthesis runs asynchronously in the service queue; the tool returns immediately with the queue position. The meta runs a full cycle: every phase it owes, back to back, until it is fully fresh, a phase fails or the builder declines. Includes `owedPhase` in the response showing the first phase that will execute. A meta whose sequence is already running answers `alreadyQueued: true`. A path with no `.meta/meta.json` fails with `META_NOT_FOUND` (404) and queues nothing. A meta rejected for repeated empty architect briefs is lifted by a trigger: its error is cleared and it is queued with `owedPhase: architect`.
 
 **Parameters:**
 
@@ -93,14 +93,14 @@ Update user-settable reserved properties on a meta entity. Use this to toggle `_
 
 ### meta_queue
 
-Queue management: list pending items, clear the queue, or abort current synthesis. The queue has three layers: `current` (the running phase), `overrides` (explicitly triggered entries), and `automatic` (scheduler- computed candidates). The `pending` and `state` fields provide legacy compatibility.
+Queue management: list pending items, clear the queue, or abort current synthesis. The queue has three layers: `current` (the running sequence's phase: the one running, or between phases the one owed next), `overrides` (explicitly triggered entries), and `automatic` (scheduler- computed candidates). The `pending` and `state` fields provide legacy compatibility.
 
 **Parameters:**
 
 - `action` (required): One of `list`, `clear`, `abort`.
   - `list`: Show current queue state (current with phase, overrides, automatic candidates, pending items).
   - `clear`: Remove all override queue entries.
-  - `abort`: Stop the currently running phase and release its lock.
+  - `abort`: Stop the running sequence. A phase that is running is recorded failed with `_error.code` `ABORT` and retried on a later tick; between phases, nothing is marked failed and the answer names the phase that would have run next. The sequence's `.lock` is left to the service.
 
 ## When to Use
 
@@ -535,11 +535,13 @@ The plugin no longer injects these stats into the system prompt; call `meta_stat
 
 ### Synthesis stuck (locked entities)
 
-**Symptom:** `meta_list` shows locked entities that never unlock **Cause:** Previous synthesis crashed, leaving stale `.lock` file **Fix:**
+**How locking works.** Two things keep a meta from being synthesized twice at once. While a sequence runs on a meta, the service holds it in an in-memory sequence guard: a second trigger answers `alreadyQueued`, and change detection skips it. The guard lives only in the service process and ends with the sequence or the process. Separately, each phase writes `.meta/.lock` while it runs: first the service's process id and start time (the lock is then _active_), then the phase's result, staged there before it is copied to `meta.json` (the lock is then _staged_, not active). The service removes the lock when the phase ends, and removes every lock left behind at start-up. An active lock older than 30 minutes is stale and no longer counts. `locked: true` in `meta_list` and `meta_detail` means an active, non-stale lock. The service writes `meta.json` only while it holds the lock, and releases it after each write. A sequence that finds an active lock another process wrote ends without writing anything; one the service itself holds for a short change-detection write is waited for, up to 10 seconds, and the sequence ends the same way if it is still held then.
 
-1. Check lock: `meta_detail <path>` — look for `locked: true`
-2. Locks auto-expire after 30 minutes
-3. For immediate unlock: `jeeves-meta unlock <path>` or delete `.meta/.lock` file manually
+**Symptom:** `meta_list` shows locked entities that never unlock **Cause:** A previous synthesis crashed, or another process left a `.lock` **Fix:**
+
+1. Check lock: `meta_detail <path>`: look for `locked: true`; `meta_queue` with action `list` shows whether a sequence is running on it (`current`)
+2. Locks expire after 30 minutes, and a service restart removes them
+3. For immediate unlock: `jeeves-meta unlock <path>` or delete `.meta/.lock` manually. Do not unlock a meta that `current` shows running
 
 ### Executor timeouts
 
@@ -579,13 +581,15 @@ The plugin no longer injects these stats into the system prompt; call `meta_stat
 
 ## Gotchas
 
-- `meta_trigger` enqueues a single phase (not all three). A full cycle requires three separate ticks (one per phase). Use `meta_detail` to check `phaseState` for progress.
-- A locked meta (another synthesis in progress) will be skipped silently.
+- `meta_trigger` runs a full cycle: the phases the meta owes run back to back in one sequence. Use `meta_queue` (`current`) or `meta_detail` (`phaseState`) to follow its progress.
+- A meta whose `.lock` another process holds is skipped: its sequence ends at `info` without running a phase, and is picked again on a later tick.
 - A report channel whose archive has an enabled meta makes the service synthesize its own progress log, at full token cost. Disable that meta (see Progress Reporting).
 - First-run quality is lower — the feedback loop needs 2-3 cycles to calibrate.
 - Changing `metaProperty` requires both a meta service restart AND a watcher reindex. The service restart re-registers virtual rules; the reindex retags existing points.
 - Built-in architect and critic prompts ship with the package and cannot be overridden via config.
 - All prompts (built-in and per-meta `_architect`/`_critic`) are compiled as Handlebars templates. Avoid using `{{` in prompt text unless you intend template variable resolution. Escape with `\{{` for literal double-braces.
-- The synthesis queue is single-threaded with three layers: `current` (the running phase), `overrides` (explicitly triggered entries, highest priority), and `automatic` (scheduler-computed candidates). Override entries are processed before automatic candidates.
-- The scheduler uses adaptive backoff: if no stale candidates are found, it doubles the skip interval (max 4×). Backoff resets after any successful phase execution (not just full-cycle completion).
+- The synthesis queue is single-threaded with three layers: `current` (the running sequence's phase), `overrides` (explicitly triggered entries, highest priority), and `automatic` (scheduler-computed candidates). Override entries are processed before automatic candidates.
+- The scheduler uses adaptive backoff: if no stale candidates are found, it doubles the skip interval (max 4×), so at the hourly default a quiet instance checks at least every 4 hours. Backoff resets after any successful phase execution (not just full-cycle completion) and when auto-seed creates a meta.
+- A tick that fires while a sequence is running only auto-seeds, then skips; one catch-up tick runs as that sequence ends, so a sequence longer than the schedule interval costs no tick.
+- `meta_status` `stats.totalSyntheses` counts completed cycles since the service started, not phases; `totalErrors` and `totalTokens` count phases.
 - All CLI commands except `start` require the service to be running (they call the HTTP API).

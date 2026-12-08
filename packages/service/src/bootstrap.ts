@@ -134,7 +134,7 @@ export async function startService(
   // Progress reporter — uses shared config reference so hot-reload propagates
   const progress = new ProgressReporter(config, logger);
 
-  // Wire queue processing — execute one phase per dequeue (phase-state machine)
+  // Wire queue processing: one sequence (a full cycle) per dequeued meta
   const synthesizeFn = createSynthesizeFn({
     config,
     executor,
@@ -205,6 +205,7 @@ export async function startService(
     server,
     scheduler,
     queue,
+    executor,
     logger,
     routeDeps,
     onShutdown: () => {

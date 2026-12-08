@@ -172,4 +172,26 @@ describe('skills/jeeves-meta/SKILL.md content', () => {
       "1. Add `**/.meta/archive/**` to the watcher's `watch.ignored`, keeping the entries already there.",
     );
   });
+
+  it('describes a full cycle per tick and per trigger (#257)', () => {
+    expect(content).not.toMatch(/one phase per tick|single phase/i);
+    expect(section('meta_trigger')).toContain(
+      'The meta runs a full cycle: every phase it owes, back to back, until it is fully fresh, a phase fails or the builder declines.',
+    );
+    expect(section('Gotchas', '##')).toContain(
+      'one catch-up tick runs as that sequence ends',
+    );
+    expect(section('Gotchas', '##')).toContain(
+      '`stats.totalSyntheses` counts completed cycles',
+    );
+  });
+
+  it('documents the sequence guard and the staging lock (#223)', () => {
+    expect(content).toContain(
+      'While a sequence runs on a meta, the service holds it in an in-memory sequence guard',
+    );
+    expect(content).toContain(
+      'Separately, each phase writes `.meta/.lock` while it runs',
+    );
+  });
 });

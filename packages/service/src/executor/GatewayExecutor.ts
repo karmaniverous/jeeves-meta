@@ -124,7 +124,28 @@ export class GatewayExecutor implements MetaExecutor {
     task: string,
     options?: MetaSpawnOptions,
   ): Promise<MetaSpawnResult> {
-    this.controller = new AbortController();
+    const controller = new AbortController();
+    this.controller = controller;
+    // A sequence's abort reaches its running spawn (Decision 243).
+    const signal = options?.signal;
+    const onAbort = () => {
+      controller.abort();
+    };
+    if (signal?.aborted) controller.abort();
+    signal?.addEventListener('abort', onAbort, { once: true });
+    try {
+      if (this.aborted) throw new SpawnAbortedError();
+      return await this.run(task, options);
+    } finally {
+      signal?.removeEventListener('abort', onAbort);
+    }
+  }
+
+  /** Spawn the session and poll it until it can be collected. */
+  private async run(
+    task: string,
+    options?: MetaSpawnOptions,
+  ): Promise<MetaSpawnResult> {
     const spawned = await this.start(task, options);
 
     // Gateway owns the session's lifecycle. The loop ends on collection,

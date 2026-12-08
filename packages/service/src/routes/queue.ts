@@ -8,18 +8,13 @@
  * @module routes/queue
  */
 
-import { copyFile, writeFile } from 'node:fs/promises';
-import { join } from 'node:path';
-
 import type { PhaseName } from '@karmaniverous/jeeves-meta-core';
 
 import type { MetaHandlers } from '../api/handlerTypes.js';
 import { finiteOrNull } from '../finiteOrNull.js';
-import { releaseLock, resolveMetaDir } from '../lock.js';
+import { resolveMetaDir } from '../lock.js';
 import {
   buildPhaseCandidates,
-  derivePhaseState,
-  phaseFailed,
   rankPhaseCandidates,
   resolvePhaseState,
 } from '../phaseState/index.js';
@@ -102,56 +97,28 @@ export function createQueueHandlers(
     };
   };
 
-  const abort = async () => {
+  /**
+   * Abort the running sequence (Decisions 243, 256, 273(e)): set its abort
+   * flag and abort the executor. The runner records an aborted phase and
+   * keeps its `.lock`; between phases, the answer names the phase owed
+   * next and nothing is marked failed.
+   */
+  const abort = () => {
     const currentPhase = queue.currentPhase;
 
     if (!currentPhase) return { status: 'idle' as const };
 
-    // Abort the executor
+    queue.requestAbort();
     deps.executor?.abort();
-
-    const metaDir = resolveMetaDir(currentPhase.path);
-    const { phase } = currentPhase;
-
-    // Transition running phase to failed and write _error to meta.json
-    try {
-      const meta = await readMetaJson(metaDir);
-      let ps = derivePhaseState(meta);
-      ps = phaseFailed(ps, phase);
-
-      const updated = {
-        ...meta,
-        _phaseState: ps,
-        _error: {
-          step: phase,
-          code: 'ABORT',
-          message: 'Aborted by operator',
-        },
-      };
-
-      const lockPath = join(metaDir, '.lock');
-      const metaJsonPath = join(metaDir, 'meta.json');
-      await writeFile(lockPath, JSON.stringify(updated, null, 2) + '\n');
-      await copyFile(lockPath, metaJsonPath);
-      // A phase write: the cached list must not outlive it (Decision 237).
-      deps.cache.invalidate();
-    } catch {
-      // Best-effort — meta may be unreadable
-    }
-
-    // Release the lock for the current meta path
-    try {
-      releaseLock(metaDir);
-    } catch {
-      // Lock may already be released
-    }
-
-    deps.logger.info({ path: currentPhase.path }, 'Synthesis aborted');
+    deps.logger.info(
+      { path: currentPhase.path, phase: currentPhase.phase },
+      'Synthesis aborted',
+    );
 
     return {
       status: 'aborted' as const,
       path: currentPhase.path,
-      phase,
+      phase: currentPhase.phase,
     };
   };
 
@@ -159,6 +126,6 @@ export function createQueueHandlers(
     queue: async () => ({ status: 200, body: await listQueue() }),
     queueClear: () =>
       Promise.resolve({ status: 200, body: { cleared: queue.clear() } }),
-    abort: async () => ({ status: 200, body: await abort() }),
+    abort: () => Promise.resolve({ status: 200, body: abort() }),
   };
 }

@@ -51,6 +51,8 @@ export async function runArchitect(
     current: currentMeta,
     config,
     structureHash,
+    caller: 'architect',
+    logger,
   };
 
   // Taken before the scope walk (Decision 282(h)).
@@ -62,9 +64,8 @@ export async function runArchitect(
     defaultSteer: config.defaultSteer,
   });
   // Every attempt that reaches the spawn records what it ran with, success
-  // or failure, a spawn the gateway refuses included (Decisions 274, 278).
-  // An aborted attempt gets no record: the abort route saves only the
-  // failure (_phaseState, _error ABORT). Task 40 makes the runner record it.
+  // or failure, a spawn the gateway refuses or an abort included
+  // (Decisions 274, 278, 291(h)).
   const inputs: Partial<MetaJson> = {
     _inputs: withRecord(currentMeta, {
       architect: architectRecord(currentMeta, related, config, attemptedAt),
@@ -84,6 +85,7 @@ export async function runArchitect(
     const result = await executor.spawn(architectTask, {
       thinking: config.thinking,
       label: 'meta-architect',
+      signal: options.signal,
     });
     const builderBrief = parseArchitectOutput(result.output);
     const architectTokens = result.tokens;

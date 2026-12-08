@@ -6,6 +6,7 @@
  */
 
 import {
+  existsSync,
   mkdirSync,
   mkdtempSync,
   readFileSync,
@@ -26,7 +27,7 @@ import { resolvePhaseState } from '../phaseState/index.js';
 import { type ServiceConfig, serviceConfigSchema } from '../schema/config.js';
 import type { MetaJson } from '../schema/index.js';
 import { computeStructureHash } from '../structureHash.js';
-import { scanTier2 } from './tier2.js';
+import { scanMeta, scanTier2 } from './tier2.js';
 
 const OLD = '2026-01-01T00:00:00.000Z';
 const EMPTY = computeStructureHash([]);
@@ -188,5 +189,28 @@ describe('scanTier2', () => {
       wrote: false,
       timedOut: false,
     });
+  });
+});
+
+describe('scanMeta', () => {
+  it('persists under the lock, leaving none behind', async () => {
+    const changed = meta('changed', built({ _structureHash: 'x' }));
+    const hit = await scanMeta(changed.node, { config, watcher, logger });
+    expect(hit?.phase).toBe('architect');
+    expect(read(changed)._phaseState?.architect).toBe('pending');
+    expect(existsSync(`${changed.node.metaPath}/.lock`)).toBe(false);
+  });
+
+  it('skips a meta whose lock is held, writing nothing', async () => {
+    const locked = meta('locked', built({ _structureHash: 'x' }));
+    acquireLock(locked.node.metaPath);
+    try {
+      expect(
+        await scanMeta(locked.node, { config, watcher, logger }),
+      ).toBeNull();
+      expect(read(locked)._phaseState).toEqual(fresh);
+    } finally {
+      releaseLock(locked.node.metaPath);
+    }
   });
 });

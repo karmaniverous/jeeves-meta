@@ -1,11 +1,10 @@
 /**
- * The critic phase: evaluate `_content`, and complete the cycle when every
- * phase is fresh.
+ * The critic phase: evaluate `_content`, and report whether every phase is
+ * now fresh, for the runner to complete the cycle.
  *
  * @module orchestrator/runCritic
  */
 
-import { createSnapshot, pruneArchive } from '../archive/index.js';
 import type { MetaNode } from '../discovery/index.js';
 import type { MetaExecutor, WatcherClient } from '../interfaces/index.js';
 import type { MinimalLogger } from '../logger/index.js';
@@ -48,6 +47,8 @@ export async function runCritic(
     current: currentMeta,
     config,
     structureHash,
+    caller: 'critic',
+    logger,
   };
 
   const ctx = await buildContextPackage(node, currentMeta, watcher, logger, {
@@ -69,6 +70,7 @@ export async function runCritic(
     const result = await executor.spawn(criticTask, {
       thinking: config.thinking,
       label: 'meta-critic',
+      signal: options.signal,
     });
     const feedback = parseCriticOutput(result.output);
     const criticTokens = result.tokens;
@@ -84,19 +86,8 @@ export async function runCritic(
       _error: undefined,
     };
 
-    // Full-cycle completion: increment _synthesisCount, archive, emit.
-    // Per spec: architect resets to 0, full-cycle increments on top.
-    if (cycleComplete) {
-      updates._synthesisCount = (currentMeta._synthesisCount ?? 0) + 1;
-    }
-
+    // The runner completes the cycle: it counts it and archives it.
     const updatedMeta = await persistPhaseState(base, ps, updates);
-
-    // Archive on full-cycle only
-    if (cycleComplete) {
-      await createSnapshot(node.metaPath, updatedMeta);
-      await pruneArchive(node.metaPath, config.maxArchive);
-    }
 
     await onProgress?.({
       type: 'phase_complete',

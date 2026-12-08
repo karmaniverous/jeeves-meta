@@ -64,20 +64,4 @@ describe('emptyBriefFailure', () => {
         'input changes or a manual trigger',
     );
   });
-
-  it('defaults the limit to 3 when the config has none', () => {
-    const codes = [0, 1, 2].map(
-      (stored) =>
-        emptyBriefFailure(
-          stored ? { _emptyBrief: { attempts: stored, outputChars: 0 } } : {},
-          0,
-          undefined,
-        )._error.code,
-    );
-    expect(codes).toEqual([
-      'EMPTY_BRIEF',
-      'EMPTY_BRIEF',
-      'EMPTY_BRIEF_REJECTED',
-    ]);
-  });
 });

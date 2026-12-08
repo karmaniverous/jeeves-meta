@@ -93,13 +93,13 @@ The `scope` object includes:
 
 ## meta_trigger
 
-Enqueue synthesis for a specific meta or the meta the scheduler would pick next.
+Enqueue synthesis for a specific meta or the meta the scheduler would pick next. The queued meta runs a full cycle: every phase it owes, back to back, until it is fully fresh, a phase fails or the builder declines. `owedPhase` names the first of them.
 
 **Parameters:**
 
 - `path` (string, optional) — specific path, or omit for the scheduler's next pick
 
-A path with no `.meta/meta.json` fails with `META_NOT_FOUND` (404) and queues nothing. A meta rejected for repeated empty architect briefs is lifted by the trigger: its error is cleared and it is queued with `owedPhase: "architect"`.
+A path with no `.meta/meta.json` fails with `META_NOT_FOUND` (404) and queues nothing. A meta rejected for repeated empty architect briefs is lifted by the trigger: its error is cleared and it is queued with `owedPhase: "architect"`. A path whose sequence is already running answers `alreadyQueued: true` and changes nothing.
 
 **Response (path-targeted):** `{ status: "queued"|"skipped", path, owedPhase, queuePosition, alreadyQueued }` **Response (corpus-wide):** `{ status: "queued", path, owedPhase, queuePosition, alreadyQueued }`, or `{ status: "skipped", message }` when nothing is stale. Fails with `META_WATCHER_UNAVAILABLE` (503) when the watcher is unreachable.
 
@@ -134,7 +134,7 @@ Queue management: list pending items, clear the queue, or abort current synthesi
 - `action` (string, required) — one of `list`, `clear`, `abort`
   - `list` — show current queue state (current with phase, overrides, automatic candidates, pending items)
   - `clear` — remove all pending queue entries
-  - `abort` — stop the currently running synthesis and release its lock
+  - `abort` — stop the running sequence: a running phase is recorded failed (`ABORT`) and retried later; between phases nothing is marked failed and `phase` names the phase that would have run next
 
 **Response (list):** `{ current, pending, automatic }` **Response (clear):** `{ cleared: <count> }` **Response (abort):** `{ status: "aborted", path, phase }`, or `{ status: "idle" }` if nothing is running
 

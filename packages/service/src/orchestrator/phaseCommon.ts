@@ -11,10 +11,13 @@ import { join } from 'node:path';
 
 import { computeEma } from '../ema.js';
 import { toMetaError } from '../errors.js';
+import { SpawnAbortedError } from '../executor/SpawnAbortedError.js';
 import { hashText } from '../inputs/index.js';
 import type { MetaExecutor } from '../interfaces/index.js';
+import type { MinimalLogger } from '../logger/index.js';
 import { phaseFailed } from '../phaseState/index.js';
 import type { ProgressEvent } from '../progress/index.js';
+import { readMetaJson } from '../readMetaJson.js';
 import type { ServiceConfig } from '../schema/config.js';
 import type {
   MetaConfig,
@@ -26,11 +29,12 @@ import type {
 import type { BuilderDecline } from './parseOutput.js';
 
 /**
- * Config a phase reads: core config plus the service's `defaultSteer` and
- * `emptyBriefRetries` (absent: the schema's default).
+ * Config a phase reads: core config plus the service's `emptyBriefRetries`
+ * and optional `defaultSteer` (Decision 251(h)).
  */
 export type PhaseConfig = MetaConfig &
-  Partial<Pick<ServiceConfig, 'defaultSteer' | 'emptyBriefRetries'>>;
+  Pick<ServiceConfig, 'emptyBriefRetries'> &
+  Partial<Pick<ServiceConfig, 'defaultSteer'>>;
 
 /** Callback for synthesis progress events. */
 export type ProgressCallback = (event: ProgressEvent) => void | Promise<void>;
@@ -45,7 +49,10 @@ export interface PhaseResult {
   updatedMeta?: MetaJson;
   /** Error if the phase failed. */
   error?: MetaError;
-  /** Whether the full cycle is now complete (all phases fresh). */
+  /**
+   * Whether the phase completed the cycle (a critic success leaving every
+   * phase fresh, or a declined build); the runner counts and archives it.
+   */
   cycleComplete?: boolean;
   /** The builder declined, and why (Decision 235). */
   declined?: BuilderDecline;
@@ -78,9 +85,14 @@ export function tokenUpdates(
 /** Shared base options for all finalize calls. */
 export interface FinalizeBase {
   metaPath: string;
+  /** The meta as the caller read it, before its work. */
   current: MetaJson;
   config: MetaConfig;
   structureHash: string;
+  /** Who writes, for the #212 diagnostics (Decision 251(g)). */
+  caller: string;
+  /** Where the #212 diagnostics go. */
+  logger?: MinimalLogger;
 }
 
 /**
@@ -95,7 +107,26 @@ export function hashAncestorBuilder(
   return ancestorBuilder ? hashText(ancestorBuilder) : undefined;
 }
 
-/** Write updated meta with phase state via lock staging. */
+/**
+ * `meta.json` as it is now, or the caller's copy when it cannot be read
+ * (deleted or malformed mid-phase).
+ */
+async function readFresh(base: FinalizeBase): Promise<MetaJson> {
+  try {
+    return await readMetaJson(base.metaPath);
+  } catch {
+    return base.current;
+  }
+}
+
+/**
+ * Write updated meta with phase state via lock staging. The updates merge
+ * onto `meta.json` as read at write time, not as the caller read it, so a
+ * `PATCH` made meanwhile survives (Decision 242). Logs the #212
+ * diagnostics: the caller, the on-disk and in-memory `_generatedAt`, and
+ * whether `_content` changed; at `info` when the meta changed on disk
+ * since the caller read it, else at `debug` (Decision 251(g)).
+ */
 export async function persistPhaseState(
   base: FinalizeBase,
   phaseState: PhaseState,
@@ -103,11 +134,12 @@ export async function persistPhaseState(
 ): Promise<MetaJson> {
   const lockPath = join(base.metaPath, '.lock');
   const metaJsonPath = join(base.metaPath, 'meta.json');
+  const onDisk = await readFresh(base);
 
   // An update of undefined removes the key (`_error`, `_emptyBrief`).
   const merged = Object.fromEntries(
     Object.entries({
-      ...base.current,
+      ...onDisk,
       ...updates,
       _phaseState: phaseState,
       _structureHash: base.structureHash,
@@ -118,19 +150,38 @@ export async function persistPhaseState(
     merged._id = randomUUID();
   }
 
+  const changedOnDisk = onDisk._generatedAt !== base.current._generatedAt;
+  base.logger?.[changedOnDisk ? 'info' : 'debug'](
+    {
+      caller: base.caller,
+      path: base.metaPath,
+      generatedAtOnDisk: onDisk._generatedAt ?? null,
+      generatedAtInMemory: base.current._generatedAt ?? null,
+      generatedAtWritten: merged._generatedAt ?? null,
+      contentChanged: merged._content !== onDisk._content,
+    },
+    'persistPhaseState',
+  );
+
   await writeFile(lockPath, JSON.stringify(merged, null, 2) + '\n');
   await copyFile(lockPath, metaJsonPath);
   return merged;
 }
 
+/** The error an aborted phase records (Decision 148). */
+const ABORT_ERROR = {
+  code: 'ABORT',
+  message: 'Aborted by operator',
+} as const;
+
 /**
  * Handle phase failure (abort or error).
  *
- * Shared error path for all three phase executors. When the executor was
- * aborted, returns immediately without persisting (abort route handles it).
- * Otherwise, transitions the phase to failed and persists the error with
- * any additional updates (an architect attempt's `_inputs`, a builder's
- * recovered `_state`).
+ * Shared error path for all three phase executors. The runner is the only
+ * writer of phase results (Decision 273(e)): the phase transitions to
+ * failed and the error is persisted with any additional updates (an
+ * architect attempt's `_inputs`, a builder's recovered `_state`). A phase
+ * the operator aborted records `_error.code` `ABORT`.
  */
 export async function handlePhaseFailure(
   phase: PhaseName,
@@ -140,23 +191,19 @@ export async function handlePhaseFailure(
   base: FinalizeBase,
   additionalUpdates?: Partial<MetaJson>,
 ): Promise<PhaseResult> {
-  if (executor.aborted) {
-    return {
-      executed: true,
-      phaseState: phaseFailed(ps, phase),
-      error: { step: phase, code: 'ABORT', message: 'Aborted by operator' },
-    };
-  }
-
-  const error = toMetaError(phase, err);
+  const aborted = executor.aborted === true || err instanceof SpawnAbortedError;
+  const error: MetaError = aborted
+    ? { step: phase, ...ABORT_ERROR }
+    : toMetaError(phase, err);
   const failedPs = phaseFailed(ps, phase);
 
-  await persistPhaseState(base, failedPs, {
-    _error: error,
-    ...additionalUpdates,
-  });
+  const updatedMeta = await persistPhaseState(
+    { ...base, caller: `${base.caller}:failure` },
+    failedPs,
+    { _error: error, ...additionalUpdates },
+  );
 
-  return { executed: true, phaseState: failedPs, error };
+  return { executed: true, phaseState: failedPs, updatedMeta, error };
 }
 
 /** Options for a phase runner. */
@@ -167,4 +214,6 @@ export interface RunOptions {
    * orchestrator supplies the meta's `_generatedAt` as read before the phase.
    */
   previousBuildAt?: string;
+  /** The sequence's abort signal, passed to the spawn (Decision 243). */
+  signal?: AbortSignal;
 }

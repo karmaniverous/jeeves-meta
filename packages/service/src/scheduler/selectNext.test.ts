@@ -122,6 +122,15 @@ describe('selectNext', () => {
     expect(read(hit)).toEqual(changed());
   });
 
+  it('selects from Tier 1 alone when told to skip Tier 2 (264)', async () => {
+    const hit = entry('hit', changed());
+    const other = entry('other', owed());
+    const result = await selectNext([other, hit], deps(), { skipTier2: true });
+    expect(result.winner?.node.metaPath).toBe(other.path);
+    expect(result.wrote).toBe(false);
+    expect(read(hit)).toEqual(changed());
+  });
+
   it('returns the Tier 1 answer once the deadline passes', async () => {
     const hit = entry('hit', changed());
     const other = entry('other', owed());

@@ -4,16 +4,24 @@ title: Orchestration
 
 # Orchestration
 
-The `orchestratePhase()` function runs **one phase per tick** using the phase-state machine:
+The sequence runner, `runSequence()`, takes one queued meta and runs **every phase it owes, back to back**, until it is fully fresh ([#257](https://github.com/karmaniverous/jeeves-meta/issues/257)). The scheduler decides when, and which meta; manual triggers enter the same runner. A sequence runs two phases when the architect does not run (builder, critic) and three when it does.
 
-1. **Discover** — walk watcher filesystem for `.meta/meta.json` files (no Qdrant dependency)
-2. **Read** — parse `meta.json` for each discovered path
-3. **Derive phase state** — `derivePhaseState()` reconstructs `_phaseState` from legacy fields on first load
-4. **Auto-retry** — failed phases are promoted from `failed` → `pending`
-5. **Select candidate** — `selectPhaseCandidate()` picks the highest-priority owed phase across the corpus (critic > builder > architect, weighted staleness tiebreak)
-6. **Execute phase** — run exactly one of `runArchitect`, `runBuilder`, or `runCritic`
-7. **Persist** — lock-staged write of updated `_phaseState`, the phase output, and the phase's `_inputs` record (every spawned architect attempt and every build; see [Concepts](concepts.md#change-detection-records-_inputs))
-8. **Archive** (on full-cycle only) — when all three phases are `fresh`, create snapshot and prune
+1. **Checks**, in this order: the meta still exists (else `info`); it is not already in a sequence (else `info`); a manual trigger on a meta rejected for empty briefs lifts the rejection with a fresh count; a scheduled pick of a `_disabled` meta stops (manual triggers run it); a meta whose scope is empty (no files, children or cross-refs) is settled, every phase `fresh` and `_content` kept; an active `.lock` another process wrote ends the sequence at `info`, while one the service itself holds for a change-detection write is waited for, up to 10 seconds, and ends the sequence at `info` if still held then (the lift and the settle write only under the lock, so they end or wait the same way, and each phase reads `meta.json` again once it holds the lock); a meta that owes nothing is logged, at `warn` and skipped on the next tick for a scheduled pick, at `info` for a manual one
+2. **Hold** — the meta is held in the service's sequence guard for the whole sequence, so `POST /synthesize` answers `alreadyQueued` for it and change detection skips it
+3. **Resolve** — the owed-phase rule (`resolvePhaseState`) names the phase the meta owes
+4. **Execute** — run that phase (`runArchitect`, `runBuilder` or `runCritic`) under its staging `.lock`
+5. **Persist** — lock-staged write of updated `_phaseState`, the phase output, and the phase's `_inputs` record (every spawned architect attempt and every build; see [Concepts](concepts.md#change-detection-records-_inputs)), merged onto `meta.json` as read at write time
+6. **Repeat** — re-read `meta.json` and the live config, and resolve again. The sequence stops when the meta owes nothing more, a phase fails, the builder declines, or a scheduled meta was set `_disabled` meanwhile. Each phase runs at most once per sequence, so a re-invalidation (for example `architectEvery` reached by this cycle) waits for a later tick
+7. **Complete the cycle** — a critic success that leaves every phase `fresh`, or a declined build, increments `_synthesisCount`; a critic success also archives a snapshot and prunes the archive
+8. **Baselines** — any change-detection baseline the meta lacked when the sequence started, computed from the meta as read then, is written last, unless a phase wrote that record itself
+
+A failed phase leaves later phases unchanged; it is retried on a later tick. A restart mid-sequence does not resume it: each finished phase is saved, and the priority bands pick the half-finished meta first.
+
+### Abort and Shutdown
+
+`POST /synthesize/abort` sets the running sequence's abort flag and aborts the executor. Each sequence starts with a fresh flag; the runner checks it before each phase, and the executor observes it during the spawn. A phase that is running when the abort lands is recorded `failed` with `_error.code` `ABORT` (an architect attempt also records its `_inputs.architect`); an abort between phases stops the sequence and marks nothing failed. The runner is the only writer of phase results: the abort route writes nothing and leaves the `.lock` to the runner. `queue.current` stays set for the whole sequence: its `phase` is the running phase, or between phases the phase owed next, which is what the abort answers with.
+
+On SIGTERM or SIGINT the service stops the scheduler, drops queued entries, aborts the running sequence as an operator abort does, waits up to 10 seconds for the runner to record the aborted phase, closes the server and exits. The aborted phase is retried after restart.
 
 ### Phase-State Machine
 
@@ -28,7 +36,7 @@ Each meta carries `_phaseState: { architect, builder, critic }` where each value
 - Builder invalidated (an edit to one of the meta's own files, or a child's or cross-ref's `_content` change, when architect is fresh) → `builder: pending`; `critic` → `stale` if was `fresh`. When architect is not fresh, builder stays `stale` (not promoted to `pending`).
 - Architect success → `architect: fresh`, `builder: pending` (or stays `failed`), `critic` → `stale` if was `fresh`. Also resets `_synthesisCount` to 0.
 - Builder success → `builder: fresh`, `critic: pending` (or stays `failed`). Architect state preserved.
-- Critic success → `critic: fresh`; if all three fresh → full-cycle complete (archive via `createSnapshot()`, `pruneArchive()`, then increment `_synthesisCount`)
+- Critic success → `critic: fresh`; if all three fresh → full-cycle complete: the runner increments `_synthesisCount`, then archives via `createSnapshot()` and `pruneArchive()`
 - Any phase failure → that phase: `failed`; other phases untouched (surgical retry)
 - Phase selected for execution → transitions to `running` before executor spawns
 - Next tick → `failed` phases promoted to `pending` for auto-retry
@@ -37,8 +45,8 @@ Each meta carries `_phaseState: { architect, builder, critic }` where each value
 
 | Module | Responsibility |
 | --- | --- |
-| `orchestratePhase.ts` | Per-tick driver: discover → derive → select → execute one phase |
-| `runPhase.ts` | Per-phase executors: `runArchitect`, `runBuilder`, `runCritic`; lock-staged persistence via `persistPhaseState()` |
+| `runSequence.ts` | The sequence runner: the checks, then the phase loop (`runPhases.ts`), cycle completion and missing baselines |
+| `runPhase.ts` | Per-phase executors: `runArchitect`, `runBuilder`, `runCritic`; lock-staged persistence via `persistPhaseState()`, which merges each result onto `meta.json` as read at write time, so a `PATCH` made mid-phase survives, and logs the [#212](https://github.com/karmaniverous/jeeves-meta/issues/212) diagnostics |
 
 ### Error Handling
 

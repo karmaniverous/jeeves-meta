@@ -43,7 +43,7 @@ Forecast: preview the next synthesis and its inputs without running any LLM call
 
 ## `jeeves-meta synthesize [--path <path>]`
 
-Enqueue a synthesis. If `--path` is provided, that specific meta is enqueued with priority; a path with no `.meta/meta.json` fails with `META_NOT_FOUND` (404), and a meta rejected for repeated empty briefs is lifted and owes the architect. Otherwise, the meta the scheduler would pick next is selected and enqueued.
+Enqueue a synthesis. If `--path` is provided, that specific meta is enqueued with priority; a path with no `.meta/meta.json` fails with `META_NOT_FOUND` (404), a meta rejected for repeated empty briefs is lifted and owes the architect, and a meta whose sequence is already running answers `alreadyQueued`. Otherwise, the meta the scheduler would pick next is selected and enqueued. The queued meta runs a full cycle: every phase it owes, back to back, until it is fully fresh or a phase fails. `owedPhase` names the first.
 
 ## `jeeves-meta seed <path>`
 
@@ -55,7 +55,7 @@ Remove a `.lock` file from a meta entity. Use when a lock is stale due to a cras
 
 ## `jeeves-meta abort`
 
-Abort the currently running synthesis and release its lock.
+Abort the running sequence. A running phase is recorded failed (`_error.code` `ABORT`) and retried on a later tick; between phases, nothing is marked failed and the answer names the phase that would have run next. The service releases the sequence's `.lock` itself.
 
 ## `jeeves-meta prune`
 

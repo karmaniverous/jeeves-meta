@@ -38,6 +38,11 @@ export interface Tier2Options {
   deadline?: number;
   /** The clock (epoch ms); defaults to `Date.now`. */
   now?: () => number;
+  /**
+   * Whether a sequence holds a meta path: such a meta is skipped
+   * (Decision 282(f)).
+   */
+  isGuarded?: (metaPath: string) => boolean;
 }
 
 /** What a Tier 2 pass did. */
@@ -74,6 +79,7 @@ async function scan(
     await persistInspection(
       inspection,
       deps.config,
+      { caller: 'tier2', logger: deps.logger },
       rule.owedPhase ? {} : { _generatedAt: new Date().toISOString() },
     );
   }
@@ -101,7 +107,8 @@ async function scan(
 
 /**
  * Detect changes on one meta and persist what was found: the invalidated
- * phase state, any lifted rejection, and any missing baseline.
+ * phase state, any lifted rejection, and any missing baseline. Under the
+ * meta's lock, as the Tier 2 pass takes it; a locked meta is skipped.
  *
  * @param node - The meta's node.
  * @param deps - Config, watcher and logger.
@@ -111,13 +118,19 @@ export async function scanMeta(
   node: MetaNode,
   deps: Tier2Deps,
 ): Promise<TickCandidate | null> {
-  return (await scan(node, deps, false)).hit;
+  if (!acquireLock(node.metaPath)) return null;
+  try {
+    return (await scan(node, deps, false)).hit;
+  } finally {
+    releaseLock(node.metaPath);
+  }
 }
 
 /**
  * Run the Tier 2 pass over the scheduler's candidates: fully fresh and
  * rejected metas, stalest first, up to `tier2ScanLimit`, stopping at the
- * first that owes a phase or at the deadline. A locked meta is skipped.
+ * first that owes a phase or at the deadline. A locked meta, and one a
+ * sequence holds, is skipped.
  *
  * @param candidates - Every meta, with its resolved phase state.
  * @param deps - Config, watcher and logger.
@@ -129,8 +142,10 @@ export async function scanTier2(
   deps: Tier2Deps,
   options: Tier2Options = {},
 ): Promise<Tier2Result> {
-  const { dryRun = false, deadline, now = Date.now } = options;
-  const all = selectAllTier2Candidates(candidates);
+  const { dryRun = false, deadline, now = Date.now, isGuarded } = options;
+  const all = selectAllTier2Candidates(candidates).filter(
+    ({ node }) => !isGuarded?.(node.metaPath),
+  );
   const limit = deps.config.tier2ScanLimit;
   if (all.length > limit) {
     deps.logger.debug(

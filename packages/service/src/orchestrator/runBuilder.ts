@@ -55,6 +55,8 @@ export async function runBuilder(
     current: currentMeta,
     config,
     structureHash,
+    caller: 'builder',
+    logger,
   };
 
   // Taken before the scope walk (Decision 282(h)).
@@ -83,6 +85,7 @@ export async function runBuilder(
     const result = await executor.spawn(builderTask, {
       thinking: config.thinking,
       label: 'meta-builder',
+      signal: options.signal,
     });
 
     const rawOutput = result.output;
@@ -96,7 +99,7 @@ export async function runBuilder(
       // nothing new to review (Decisions 235, 239).
       ps = declinedPhaseState(ps);
       builderUpdates = {
-        ...declineUpdates(currentMeta),
+        ...declineUpdates(),
         ...tokenUpdates('builder', result.tokens, currentMeta),
         ...inputs,
       };
@@ -143,7 +146,8 @@ export async function runBuilder(
       ...(decline ? { declined: true, reason: decline.reason } : {}),
     });
 
-    // A decline completes the cycle; nothing is archived (Decision 239).
+    // A decline completes the cycle; the runner counts it and archives
+    // nothing (Decision 239).
     return decline
       ? {
           executed: true,

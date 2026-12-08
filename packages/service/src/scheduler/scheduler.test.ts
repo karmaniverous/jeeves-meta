@@ -10,10 +10,10 @@ import { Scheduler } from './index.js';
 const probe = vi.hoisted(() => vi.fn());
 vi.mock('../watcher-client/index.js', () => ({ probeWatcher: probe }));
 
-const scanTier2 = vi.hoisted(() =>
-  vi.fn().mockResolvedValue({ hit: null, wrote: false }),
+const selectNext = vi.hoisted(() =>
+  vi.fn().mockResolvedValue({ winner: null, wrote: false, timedOut: false }),
 );
-vi.mock('./tier2.js', () => ({ scanTier2 }));
+vi.mock('./selectNext.js', () => ({ selectNext }));
 
 function createTestLogger() {
   return {
@@ -187,8 +187,8 @@ describe('Scheduler watcher restart detection', () => {
   });
 });
 
-describe('Scheduler Tier 2', () => {
-  /** A scheduler over an empty corpus, so Tier 1 finds nothing. */
+describe('Scheduler selection', () => {
+  /** A scheduler over an empty corpus; selection is mocked. */
   function emptyCorpus() {
     const logger = createTestLogger();
     const queue = new SynthesisQueue(logger);
@@ -208,14 +208,19 @@ describe('Scheduler Tier 2', () => {
     return { queue, cache, tick };
   }
 
-  it('enqueues the Tier 2 hit and refreshes the cache after a write', async () => {
-    scanTier2.mockResolvedValueOnce({
-      hit: { path: 'j:/a/.meta', phase: 'builder', band: 2 },
+  it('enqueues the selected meta and refreshes the cache after a write', async () => {
+    selectNext.mockResolvedValueOnce({
+      winner: {
+        node: { metaPath: 'j:/a/.meta' },
+        owedPhase: 'builder',
+        band: 2,
+      },
       wrote: true,
+      timedOut: false,
     });
     const { queue, cache, tick } = emptyCorpus();
     await tick();
-    expect(scanTier2).toHaveBeenCalled();
+    expect(selectNext).toHaveBeenCalled();
     expect(cache.invalidate).toHaveBeenCalled();
     expect(queue.items.map((e) => [e.path, e.origin])).toEqual([
       ['j:/a/.meta', 'scheduled'],

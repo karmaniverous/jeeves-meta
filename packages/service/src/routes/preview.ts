@@ -141,7 +141,11 @@ export function createPreviewHandlers(
         const { winner } = await selectNext(
           result.entries,
           { config, watcher, logger },
-          { dryRun: true, deadline },
+          {
+            dryRun: true,
+            deadline,
+            isGuarded: (path) => deps.queue.guard.has(path),
+          },
         );
         if (!winner) {
           return {

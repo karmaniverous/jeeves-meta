@@ -1,7 +1,7 @@
 import type { Logger } from 'pino';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { SynthesisQueue } from './index.js';
+import { type QueueEntry, SynthesisQueue } from './index.js';
 
 function createTestLogger() {
   return {
@@ -47,16 +47,22 @@ describe('SynthesisQueue', () => {
     expect(queue.depth).toBe(3);
   });
 
-  it('deduplication detects current phase item', () => {
-    queue.setCurrentPhase('/meta/x', 'builder');
+  it('deduplication detects a path in the sequence guard', () => {
+    queue.guard.enter('/meta/x');
     const result = queue.enqueue('/meta/x');
     expect(result.alreadyQueued).toBe(true);
     expect(result.position).toBe(0);
+    expect(queue.depth).toBe(0);
   });
 
-  it('deduplication normalizes .meta suffix (currentPhase vs enqueue)', () => {
-    // currentPhase is set with owner path, enqueue with .meta path
-    queue.setCurrentPhase('/owner/path', 'architect');
+  it('deduplication uses the guard, not queue.current (Decision 256)', () => {
+    queue.setCurrentPhase('/meta/x', 'builder');
+    expect(queue.enqueue('/meta/x').alreadyQueued).toBe(false);
+  });
+
+  it('deduplication normalizes .meta suffix (guard vs enqueue)', () => {
+    // The guard holds the owner path, enqueue sends the .meta path
+    queue.guard.enter('/owner/path');
     const result = queue.enqueue('/owner/path/.meta');
     expect(result.alreadyQueued).toBe(true);
   });
@@ -68,10 +74,11 @@ describe('SynthesisQueue', () => {
   });
 
   it('has normalizes .meta suffix', () => {
-    queue.setCurrentPhase('/owner/path', 'builder');
+    queue.guard.enter('/owner/path');
     expect(queue.has('/owner/path/.meta')).toBe(true);
     expect(queue.has('/owner/path')).toBe(true);
-    queue.clearCurrentPhase();
+    queue.guard.leave('/owner/path/.meta');
+    expect(queue.has('/owner/path')).toBe(false);
     queue.enqueue('/some/meta/.meta');
     expect(queue.has('/some/meta')).toBe(true);
   });
@@ -97,16 +104,30 @@ describe('SynthesisQueue', () => {
     expect(queue.depth).toBe(1);
   });
 
-  it('has checks both queue and currentPhase', () => {
+  it('has checks both queue and the sequence guard', () => {
     queue.enqueue('/meta/a');
     queue.enqueue('/meta/b');
     expect(queue.has('/meta/a')).toBe(true);
     expect(queue.has('/meta/b')).toBe(true);
     expect(queue.has('/meta/c')).toBe(false);
 
-    queue.setCurrentPhase('/meta/x', 'critic');
+    queue.guard.enter('/meta/x');
     expect(queue.has('/meta/x')).toBe(true);
     expect(queue.has('/meta/y')).toBe(false);
+  });
+
+  it('isProcessing: the guard or the queue is non-empty (279(e))', () => {
+    expect(queue.isProcessing()).toBe(false);
+    queue.setCurrentPhase('/meta/x', 'critic');
+    expect(queue.isProcessing()).toBe(false);
+    queue.enqueue('/meta/a');
+    expect(queue.isProcessing()).toBe(true);
+    queue.dequeue();
+    expect(queue.isProcessing()).toBe(false);
+    queue.guard.enter('/meta/x');
+    expect(queue.isProcessing()).toBe(true);
+    queue.guard.leave('/meta/x');
+    expect(queue.isProcessing()).toBe(false);
   });
 
   it('items returns shallow copy', () => {
@@ -121,25 +142,29 @@ describe('SynthesisQueue', () => {
 
   it('processQueue processes all items', async () => {
     const processed: string[] = [];
-    const synthesizeFn = (path: string) => {
-      processed.push(path);
+    const synthesizeFn = (entry: QueueEntry) => {
+      processed.push(`${entry.path}:${entry.origin}`);
       return Promise.resolve();
     };
 
     queue.enqueue('/meta/a');
-    queue.enqueue('/meta/b');
+    queue.enqueue('/meta/b', 'manual');
     queue.enqueue('/meta/c');
 
     await queue.processQueue(synthesizeFn);
 
-    expect(processed).toEqual(['/meta/a', '/meta/b', '/meta/c']);
+    expect(processed).toEqual([
+      '/meta/a:scheduled',
+      '/meta/b:manual',
+      '/meta/c:scheduled',
+    ]);
     expect(queue.depth).toBe(0);
     expect(queue.currentPhase).toBeNull();
   });
 
   it('processQueue continues after errors', async () => {
     const processed: string[] = [];
-    const synthesizeFn = (path: string) => {
+    const synthesizeFn = ({ path }: QueueEntry) => {
       if (path === '/meta/b')
         return Promise.reject(new Error('synthesis failed'));
       processed.push(path);
