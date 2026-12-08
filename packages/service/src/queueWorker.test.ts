@@ -100,6 +100,25 @@ describe('queue worker', () => {
     expect(resetBackoff).not.toHaveBeenCalled();
   });
 
+  it('counts a completed cycle once, with the sequence’s duration (279(c))', async () => {
+    runSequence.mockResolvedValue({
+      ...ran(undefined, undefined),
+      cycleComplete: true,
+    });
+    await worker()(entry);
+    expect(stats.totalSyntheses).toBe(1);
+    expect(stats.lastCycleDurationMs).toEqual(expect.any(Number));
+    expect(Date.parse(stats.lastCycleAt!)).not.toBeNaN();
+  });
+
+  it('counts no cycle for phases that did not complete one', async () => {
+    runSequence.mockResolvedValue(ran(undefined, undefined));
+    await worker()(entry);
+    expect(stats.totalSyntheses).toBe(0);
+    expect(stats.lastCycleAt).toBeNull();
+    expect(stats.lastCycleDurationMs).toBeNull();
+  });
+
   it('refreshes the meta list and resets backoff after a phase succeeds', async () => {
     runSequence.mockResolvedValue(ran(undefined, 'boom'));
     await worker()(entry);

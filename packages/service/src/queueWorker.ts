@@ -98,10 +98,13 @@ export function createSynthesizeFn(
         return;
       }
 
-      // Update stats
-      stats.totalSyntheses += result.phases.length;
-      stats.lastCycleDurationMs = Date.now() - startMs;
-      stats.lastCycleAt = new Date().toISOString();
+      // A completed cycle counts once, with the sequence's duration; errors
+      // and tokens count per phase (Decisions 275(e), 279(c), 284(c)).
+      if (result.cycleComplete) {
+        stats.totalSyntheses++;
+        stats.lastCycleDurationMs = Date.now() - startMs;
+        stats.lastCycleAt = new Date().toISOString();
+      }
 
       // Reset backoff on any successful phase (Decision 240).
       if (result.phases.some((p) => !p.result.error)) scheduler.resetBackoff();

@@ -57,7 +57,9 @@ async function checkWatcher(url: string): Promise<WatcherHealth> {
 function deriveServiceState(deps: RouteDeps): ServiceState {
   if (deps.shuttingDown) return 'stopping';
   if (!deps.ready) return 'starting';
-  if (deps.queue.currentPhase) return 'synthesizing';
+  // For the whole sequence, its checks included (Decision 256).
+  if (deps.queue.currentPhase || deps.queue.guard.size > 0)
+    return 'synthesizing';
   if (deps.queue.depth > 0) return 'waiting';
   return 'idle';
 }
