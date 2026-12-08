@@ -48,6 +48,8 @@ export async function runCritic(
     current: currentMeta,
     config,
     structureHash,
+    caller: 'critic',
+    logger,
   };
 
   const ctx = await buildContextPackage(node, currentMeta, watcher, logger, {

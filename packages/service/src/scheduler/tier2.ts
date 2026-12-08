@@ -79,6 +79,7 @@ async function scan(
     await persistInspection(
       inspection,
       deps.config,
+      { caller: 'tier2', logger: deps.logger },
       rule.owedPhase ? {} : { _generatedAt: new Date().toISOString() },
     );
   }

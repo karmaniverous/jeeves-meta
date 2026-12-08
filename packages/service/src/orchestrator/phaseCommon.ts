@@ -13,8 +13,10 @@ import { computeEma } from '../ema.js';
 import { toMetaError } from '../errors.js';
 import { hashText } from '../inputs/index.js';
 import type { MetaExecutor } from '../interfaces/index.js';
+import type { MinimalLogger } from '../logger/index.js';
 import { phaseFailed } from '../phaseState/index.js';
 import type { ProgressEvent } from '../progress/index.js';
+import { readMetaJson } from '../readMetaJson.js';
 import type { ServiceConfig } from '../schema/config.js';
 import type {
   MetaConfig,
@@ -78,9 +80,14 @@ export function tokenUpdates(
 /** Shared base options for all finalize calls. */
 export interface FinalizeBase {
   metaPath: string;
+  /** The meta as the caller read it, before its work. */
   current: MetaJson;
   config: MetaConfig;
   structureHash: string;
+  /** Who writes, for the #212 diagnostics (Decision 251(g)). */
+  caller: string;
+  /** Where the #212 diagnostics go. */
+  logger?: MinimalLogger;
 }
 
 /**
@@ -95,7 +102,26 @@ export function hashAncestorBuilder(
   return ancestorBuilder ? hashText(ancestorBuilder) : undefined;
 }
 
-/** Write updated meta with phase state via lock staging. */
+/**
+ * `meta.json` as it is now, or the caller's copy when it cannot be read
+ * (deleted or malformed mid-phase).
+ */
+async function readFresh(base: FinalizeBase): Promise<MetaJson> {
+  try {
+    return await readMetaJson(base.metaPath);
+  } catch {
+    return base.current;
+  }
+}
+
+/**
+ * Write updated meta with phase state via lock staging. The updates merge
+ * onto `meta.json` as read at write time, not as the caller read it, so a
+ * `PATCH` made meanwhile survives (Decision 242). Logs the #212
+ * diagnostics: the caller, the on-disk and in-memory `_generatedAt`, and
+ * whether `_content` changed; at `info` when the meta changed on disk
+ * since the caller read it, else at `debug` (Decision 251(g)).
+ */
 export async function persistPhaseState(
   base: FinalizeBase,
   phaseState: PhaseState,
@@ -103,11 +129,12 @@ export async function persistPhaseState(
 ): Promise<MetaJson> {
   const lockPath = join(base.metaPath, '.lock');
   const metaJsonPath = join(base.metaPath, 'meta.json');
+  const onDisk = await readFresh(base);
 
   // An update of undefined removes the key (`_error`, `_emptyBrief`).
   const merged = Object.fromEntries(
     Object.entries({
-      ...base.current,
+      ...onDisk,
       ...updates,
       _phaseState: phaseState,
       _structureHash: base.structureHash,
@@ -117,6 +144,19 @@ export async function persistPhaseState(
   if (!merged._id) {
     merged._id = randomUUID();
   }
+
+  const changedOnDisk = onDisk._generatedAt !== base.current._generatedAt;
+  base.logger?.[changedOnDisk ? 'info' : 'debug'](
+    {
+      caller: base.caller,
+      path: base.metaPath,
+      generatedAtOnDisk: onDisk._generatedAt ?? null,
+      generatedAtInMemory: base.current._generatedAt ?? null,
+      generatedAtWritten: merged._generatedAt ?? null,
+      contentChanged: merged._content !== onDisk._content,
+    },
+    'persistPhaseState',
+  );
 
   await writeFile(lockPath, JSON.stringify(merged, null, 2) + '\n');
   await copyFile(lockPath, metaJsonPath);
@@ -151,10 +191,14 @@ export async function handlePhaseFailure(
   const error = toMetaError(phase, err);
   const failedPs = phaseFailed(ps, phase);
 
-  await persistPhaseState(base, failedPs, {
-    _error: error,
-    ...additionalUpdates,
-  });
+  await persistPhaseState(
+    { ...base, caller: `${base.caller}:failure` },
+    failedPs,
+    {
+      _error: error,
+      ...additionalUpdates,
+    },
+  );
 
   return { executed: true, phaseState: failedPs, error };
 }

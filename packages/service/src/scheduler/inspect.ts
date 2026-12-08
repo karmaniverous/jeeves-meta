@@ -11,6 +11,7 @@
 import { getScopeFiles } from '../discovery/scope.js';
 import type { MetaNode } from '../discovery/types.js';
 import type { WatcherClient } from '../interfaces/index.js';
+import type { MinimalLogger } from '../logger/index.js';
 import { persistPhaseState } from '../orchestrator/runPhase.js';
 import type { ChangeDetection } from '../phaseState/detectChanges.js';
 import {
@@ -27,6 +28,13 @@ import type { MetaJson } from '../schema/index.js';
 export interface InspectDeps {
   config: ServiceConfig;
   watcher: WatcherClient;
+}
+
+/** Who persists an inspection, for the #212 diagnostics. */
+export interface PersistBy {
+  /** The caller's label (`tier2`, `synthesize`). */
+  caller: string;
+  logger?: MinimalLogger;
 }
 
 /** What an inspection found. */
@@ -77,12 +85,14 @@ export async function inspectMeta(
  *
  * @param inspection - The inspection.
  * @param config - Service config.
+ * @param by - Who persists it.
  * @param extra - Further fields to write.
  * @returns The meta as written.
  */
 export async function persistInspection(
   inspection: Inspection,
   config: ServiceConfig,
+  by: PersistBy,
   extra: Partial<MetaJson> = {},
 ): Promise<MetaJson> {
   const { node, current, detection } = inspection;
@@ -94,6 +104,7 @@ export async function persistInspection(
       current,
       config,
       structureHash: detection.structureHash,
+      ...by,
     },
     extra._phaseState ?? detection.phaseState,
     updates,

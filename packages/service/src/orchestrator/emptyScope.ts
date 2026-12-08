@@ -45,6 +45,8 @@ export async function handleEmptyScope(
       current: currentMeta,
       config,
       structureHash,
+      caller: 'emptyScope',
+      logger,
     },
     freshPhaseState(),
     { _generatedAt: new Date().toISOString() },

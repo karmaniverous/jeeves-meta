@@ -55,6 +55,8 @@ export async function runBuilder(
     current: currentMeta,
     config,
     structureHash,
+    caller: 'builder',
+    logger,
   };
 
   // Taken before the scope walk (Decision 282(h)).

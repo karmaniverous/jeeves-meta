@@ -224,20 +224,15 @@ describe('runBuilder records _inputs.builder', () => {
       childContent: {},
       crossRefContent: {},
     };
-    await runBuilder(
-      node,
-      {
-        ...meta,
-        _builder: 'the old brief',
-        _content: 'kept',
-        _inputs: { builder: lastBuild },
-      },
-      builderOwed,
-      config,
-      executor,
-      watcher,
-      'S',
-    );
+    const built: MetaJson = {
+      ...meta,
+      _builder: 'the old brief',
+      _content: 'kept',
+      _inputs: { builder: lastBuild },
+    };
+    // The write merges onto meta.json as stored (Decision 242).
+    writeFileSync(join(node.metaPath, 'meta.json'), JSON.stringify(built));
+    await runBuilder(node, built, builderOwed, config, executor, watcher, 'S');
     expect(stored()._content).toBe('kept');
     const record = stored()._inputs?.builder;
     // A decline is allowed only for the brief the last build ran with.

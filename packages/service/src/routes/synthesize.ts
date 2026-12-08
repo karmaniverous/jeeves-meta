@@ -66,7 +66,12 @@ async function detectTargeted(
     : undefined;
   if (acquireLock(metaDir)) {
     try {
-      await persistInspection(inspection, config, lift);
+      await persistInspection(
+        inspection,
+        config,
+        { caller: 'synthesize', logger: deps.logger },
+        lift,
+      );
       deps.cache.invalidate();
     } finally {
       releaseLock(metaDir);

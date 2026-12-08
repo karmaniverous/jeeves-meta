@@ -38,7 +38,7 @@ Each meta carries `_phaseState: { architect, builder, critic }` where each value
 | Module | Responsibility |
 | --- | --- |
 | `orchestratePhase.ts` | Per-tick driver: discover → derive → select → execute one phase |
-| `runPhase.ts` | Per-phase executors: `runArchitect`, `runBuilder`, `runCritic`; lock-staged persistence via `persistPhaseState()` |
+| `runPhase.ts` | Per-phase executors: `runArchitect`, `runBuilder`, `runCritic`; lock-staged persistence via `persistPhaseState()`, which merges each result onto `meta.json` as read at write time, so a `PATCH` made mid-phase survives, and logs the [#212](https://github.com/karmaniverous/jeeves-meta/issues/212) diagnostics |
 
 ### Error Handling
 

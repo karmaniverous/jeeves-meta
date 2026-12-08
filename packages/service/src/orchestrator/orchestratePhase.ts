@@ -163,6 +163,8 @@ export async function orchestratePhase(
             current: currentMeta,
             config,
             structureHash,
+            caller: 'skipUnchanged',
+            logger,
           },
           phaseState,
           { _generatedAt: new Date().toISOString() },

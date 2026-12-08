@@ -51,6 +51,8 @@ export async function runArchitect(
     current: currentMeta,
     config,
     structureHash,
+    caller: 'architect',
+    logger,
   };
 
   // Taken before the scope walk (Decision 282(h)).

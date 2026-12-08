@@ -111,6 +111,10 @@ Dropping the rule does not stop the watcher indexing archive snapshots: the watc
 
 Regenerating the watcher config with jeeves-tools before [jeeves-tools#265](https://github.com/karmaniverous/jeeves-tools/issues/265) ships writes the old `ignored` list and undoes step 1; check `watch.ignored` after any regeneration, and repeat both steps if the entry is gone.
 
+## A `PATCH` during a synthesis survives
+
+Each phase write now merges its results onto `meta.json` as it is when the phase ends, not as it was when the phase started, so a `PATCH /metas/:path` (or `meta_update`) made while a phase runs is kept. 0.20 overwrote it with the copy the phase had read. Each write also logs, at `debug`, which step wrote it, the `_generatedAt` on disk and in memory, and whether `_content` changed; at `info` when `meta.json` changed while the phase ran ([#212](https://github.com/karmaniverous/jeeves-meta/issues/212) diagnostics).
+
 ## New `meta.json` fields
 
 `_inputs` (what each phase last ran with, as hashes and start times) and `_emptyBrief` (consecutive empty architect briefs) are engine-managed. Do not edit them; `PATCH /metas/:path` rejects them. `_inputs` never appears in an API body, even when `fields=` names it, nor in archive entries. `_emptyBrief` appears in `GET /metas/:path` only, not in the `PATCH /metas/:path` reply.
