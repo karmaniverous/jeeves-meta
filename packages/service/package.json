@@ -9,7 +9,7 @@
   "dependencies": {
     "@karmaniverous/jeeves": "^0.13.0",
     "@karmaniverous/jeeves-meta-core": "^0.5.0",
-    "@karmaniverous/jeeves-meta-sdk": "^0.1.1",
+    "@karmaniverous/jeeves-meta-sdk": "^0.2.0",
     "@karmaniverous/jeeves-watcher-sdk": "^0.4.3",
     "commander": "^15",
     "croner": "^10",
