@@ -13,7 +13,8 @@ let dir: string;
 function node(ownerPath: string, children: MetaNode[] = []): MetaNode {
   return {
     ownerPath,
-    metaPath: join(ownerPath, '.meta'),
+    // As discovery builds it: a forward slash, on Windows too.
+    metaPath: `${ownerPath}/.meta`,
     treeDepth: 0,
     children,
     parent: null,
