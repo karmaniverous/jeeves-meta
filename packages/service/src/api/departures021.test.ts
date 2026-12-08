@@ -1,11 +1,12 @@
 /**
- * The 0.21.0 departures from the 0.19.0 replay baseline, as of PR D
- * (0.21.0 Dev Plan tasks 23, 27 and 31; Decisions 270, 289, 293, 297): #247's
+ * The 0.21.0 departures from the 0.19.0 replay baseline, complete (0.21.0
+ * Dev Plan tasks 23, 27, 31 and 44; Decisions 270, 289, 293, 297): #247's
  * 404, the `errorCode` of `GET /metas` items, the `inputStatus` fields of
  * `/preview`, the owed-phase rule's changes, the ranking's (failed metas
  * last, ties by path), the archive entries read from disk, the hidden
- * bookkeeping fields, and `GET /config`'s new defaults. Any other 0.21.0
- * departure fails here until this list names it.
+ * bookkeeping fields, and `GET /config`'s new defaults. PR E (the full
+ * cycle, the tick, abort and `stats`) changes no replayed reply. Any other
+ * 0.21.0 departure fails here until this list names it.
  *
  * @module api/departures021.test
  */
@@ -27,7 +28,7 @@ function bodyChanges(change: BodyChange): Record<string, readonly string[]> {
   );
 }
 
-describe('0.21.0 departures (PRs C1, C2 and D)', () => {
+describe('0.21.0 departures (PRs C1 to E)', () => {
   it('lists exactly one 404: POST /synthesize for an unknown meta', () => {
     const notFound = Object.entries(WIRE_DEPARTURES).filter(
       ([, d]) => d?.item === 'unknown-meta',
