@@ -68,10 +68,6 @@
       "releaseNotes": "npx git-cliff --tag service/${version} --unreleased --strip header"
     },
     "hooks": {
-      "before:init": [
-        "node ../../scripts/check-core-range.mjs",
-        "node ../../scripts/check-core-range.mjs --sibling ../sdk/package.json"
-      ],
       "after:bump": [
         "npm install --package-lock-only --ignore-scripts",
         "git -C ../.. add package-lock.json"
@@ -86,6 +82,10 @@
         "git switch -c release/service/${version}",
         "git push -u origin release/service/${version}",
         "git switch ${branchName}"
+      ],
+      "before:init": [
+        "node ../../scripts/check-core-range.mjs",
+        "node ../../scripts/check-core-range.mjs --sibling ../sdk/package.json"
       ],
       "before:npm:release": [
         "npx git-cliff --tag service/${version} -o CHANGELOG.md",

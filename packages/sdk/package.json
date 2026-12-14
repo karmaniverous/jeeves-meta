@@ -1,15 +1,23 @@
 {
-  "name": "@karmaniverous/jeeves-meta-sdk",
-  "version": "0.2.0",
   "author": "Jason Williscroft",
+  "bugs": {
+    "url": "https://github.com/karmaniverous/jeeves-meta/issues"
+  },
+  "dependencies": {
+    "@karmaniverous/jeeves": "^0.17.0",
+    "@karmaniverous/jeeves-meta-core": "^0.5.0"
+  },
   "description": "Typed TypeScript client for the jeeves-meta HTTP API (metas, synthesis, queue, preview, seed, unlock, status and config), built from jeeves-meta's endpoint catalog.",
-  "license": "BSD-3-Clause",
-  "type": "module",
-  "files": [
-    "dist"
-  ],
-  "publishConfig": {
-    "access": "public"
+  "devDependencies": {
+    "@dotenvx/dotenvx": "^2.38.2",
+    "@rollup/plugin-typescript": "^12.4.0",
+    "release-it": "^21.2.0",
+    "rollup": "^4.71.0",
+    "tslib": "^2.9.1",
+    "vitest": "^5.1.2"
+  },
+  "engines": {
+    "node": ">=24.22.2"
   },
   "exports": {
     ".": {
@@ -19,36 +27,64 @@
       }
     }
   },
-  "types": "dist/index.d.ts",
+  "files": [
+    "dist"
+  ],
+  "homepage": "https://github.com/karmaniverous/jeeves-meta#readme",
   "keywords": [
     "jeeves-meta",
     "sdk",
     "client",
     "synthesis"
   ],
+  "license": "BSD-3-Clause",
+  "name": "@karmaniverous/jeeves-meta-sdk",
+  "publishConfig": {
+    "access": "public"
+  },
+  "release-it": {
+    "git": {
+      "changelog": "npx git-cliff --unreleased --strip header",
+      "commitMessage": "chore: release @karmaniverous/jeeves-meta-sdk v${version}",
+      "requireBranch": "main",
+      "tagName": "sdk/${version}"
+    },
+    "github": {
+      "release": true,
+      "releaseName": "${name.split('/').pop()}@${version}",
+      "releaseNotes": "npx git-cliff --tag sdk/${version} --unreleased --strip header"
+    },
+    "hooks": {
+      "after:bump": [
+        "npm install --package-lock-only --ignore-scripts"
+      ],
+      "after:init": [
+        "npm run lint",
+        "npm run typecheck",
+        "npm run test",
+        "npm run build"
+      ],
+      "after:release": [
+        "git switch -c release/sdk/${version}",
+        "git push -u origin release/sdk/${version}",
+        "git switch ${branchName}"
+      ],
+      "before:init": [
+        "node ../../scripts/check-core-range.mjs"
+      ],
+      "before:npm:release": [
+        "npx git-cliff --tag sdk/${version} -o CHANGELOG.md",
+        "git add -A"
+      ]
+    },
+    "npm": {
+      "publish": true
+    }
+  },
   "repository": {
+    "directory": "packages/sdk",
     "type": "git",
-    "url": "git+https://github.com/karmaniverous/jeeves-meta.git",
-    "directory": "packages/sdk"
-  },
-  "bugs": {
-    "url": "https://github.com/karmaniverous/jeeves-meta/issues"
-  },
-  "homepage": "https://github.com/karmaniverous/jeeves-meta#readme",
-  "engines": {
-    "node": ">=24.22.2"
-  },
-  "dependencies": {
-    "@karmaniverous/jeeves": "^0.17.0",
-    "@karmaniverous/jeeves-meta-core": "^0.5.0"
-  },
-  "devDependencies": {
-    "@dotenvx/dotenvx": "^2.38.2",
-    "@rollup/plugin-typescript": "^12.4.0",
-    "release-it": "^21.2.0",
-    "rollup": "^4.71.0",
-    "tslib": "^2.9.1",
-    "vitest": "^5.1.2"
+    "url": "git+https://github.com/karmaniverous/jeeves-meta.git"
   },
   "scripts": {
     "build": "rimraf dist && rollup --config rollup.config.ts --configPlugin @rollup/plugin-typescript",
@@ -61,43 +97,7 @@
     "test": "vitest run",
     "typecheck": "tsc --noEmit"
   },
-  "release-it": {
-    "git": {
-      "changelog": "npx git-cliff --unreleased --strip header",
-      "commitMessage": "chore: release @karmaniverous/jeeves-meta-sdk v${version}",
-      "tagName": "sdk/${version}",
-      "requireBranch": "main"
-    },
-    "github": {
-      "release": true,
-      "releaseName": "${name.split('/').pop()}@${version}",
-      "releaseNotes": "npx git-cliff --tag sdk/${version} --unreleased --strip header"
-    },
-    "hooks": {
-      "before:init": [
-        "node ../../scripts/check-core-range.mjs"
-      ],
-      "after:init": [
-        "npm run lint",
-        "npm run typecheck",
-        "npm run test",
-        "npm run build"
-      ],
-      "after:bump": [
-        "npm install --package-lock-only --ignore-scripts"
-      ],
-      "before:npm:release": [
-        "npx git-cliff --tag sdk/${version} -o CHANGELOG.md",
-        "git add -A"
-      ],
-      "after:release": [
-        "git switch -c release/sdk/${version}",
-        "git push -u origin release/sdk/${version}",
-        "git switch ${branchName}"
-      ]
-    },
-    "npm": {
-      "publish": true
-    }
-  }
+  "type": "module",
+  "types": "dist/index.d.ts",
+  "version": "0.2.0"
 }

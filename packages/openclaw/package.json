@@ -66,10 +66,6 @@
       "releaseNotes": "npx git-cliff --tag openclaw/${version} --unreleased --strip header"
     },
     "hooks": {
-      "before:init": [
-        "node ../../scripts/check-core-range.mjs",
-        "node ../../scripts/check-core-range.mjs --sibling ../sdk/package.json"
-      ],
       "after:bump": [
         "node -e \"const f='openclaw.plugin.json';const j=JSON.parse(require('fs').readFileSync(f,'utf8'));j.version='${version}';require('fs').writeFileSync(f,JSON.stringify(j,null,2)+'')\"",
         "npx prettier --write openclaw.plugin.json",
@@ -86,6 +82,10 @@
         "git switch -c release/openclaw/${version}",
         "git push -u origin release/openclaw/${version}",
         "git switch ${branchName}"
+      ],
+      "before:init": [
+        "node ../../scripts/check-core-range.mjs",
+        "node ../../scripts/check-core-range.mjs --sibling ../sdk/package.json"
       ],
       "before:npm:release": [
         "npx git-cliff --tag openclaw/${version} -o CHANGELOG.md",
@@ -105,9 +105,9 @@
     "build": "npm run build:plugin && npm run generate-schema && npm run build:skills",
     "build:plugin": "rimraf dist && rollup --config rollup.config.ts --configPlugin @rollup/plugin-typescript",
     "build:skills": "node scripts/build-skills.mjs",
-    "generate-schema": "node scripts/generate-plugin-schema.mjs",
     "changelog": "git-cliff -o CHANGELOG.md",
     "diagrams": "cd diagrams && plantuml -tpng -o ../assets -r .",
+    "generate-schema": "node scripts/generate-plugin-schema.mjs",
     "knip": "knip",
     "lint": "eslint .",
     "lint:fix": "eslint --fix .",

@@ -1,18 +1,7 @@
 {
-  "name": "jeeves-meta-monorepo",
-  "private": true,
-  "workspaces": [
-    "packages/*"
-  ],
-  "scripts": {
-    "build": "npm run build --workspace=packages/core && npm run build --workspace=packages/sdk && npm run build --workspace=packages/service && npm run build --workspace=packages/openclaw",
-    "knip": "knip",
-    "lint": "eslint .",
-    "lint:fix": "eslint --fix .",
-    "test": "npm run test:scripts && npm run test --workspaces --if-present",
-    "test:scripts": "node --test scripts/*.test.mjs",
-    "typecheck": "npm run typecheck --workspace=packages/core && npm run typecheck --workspace=packages/sdk && npm run typecheck --workspace=packages/service && npm run typecheck --workspace=packages/openclaw",
-    "docs": "typedoc"
+  "allowScripts": {
+    "fsevents": true,
+    "lefthook": true
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
@@ -38,8 +27,19 @@
   "engines": {
     "node": ">=24.22.2"
   },
-  "allowScripts": {
-    "fsevents": true,
-    "lefthook": true
-  }
+  "name": "jeeves-meta-monorepo",
+  "private": true,
+  "scripts": {
+    "build": "npm run build --workspace=packages/core && npm run build --workspace=packages/sdk && npm run build --workspace=packages/service && npm run build --workspace=packages/openclaw",
+    "docs": "typedoc",
+    "knip": "knip",
+    "lint": "eslint .",
+    "lint:fix": "eslint --fix .",
+    "test": "npm run test:scripts && npm run test --workspaces --if-present",
+    "test:scripts": "node --test scripts/*.test.mjs",
+    "typecheck": "npm run typecheck --workspace=packages/core && npm run typecheck --workspace=packages/sdk && npm run typecheck --workspace=packages/service && npm run typecheck --workspace=packages/openclaw"
+  },
+  "workspaces": [
+    "packages/*"
+  ]
 }
