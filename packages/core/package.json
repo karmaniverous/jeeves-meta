@@ -1,21 +1,21 @@
 {
   "dependencies": {
-    "@karmaniverous/jeeves": "^0.13.0",
+    "@karmaniverous/jeeves": "^0.17.0",
     "zod": "^4.6"
   },
   "devDependencies": {
     "@dotenvx/dotenvx": "^2.38.2",
-    "@rollup/plugin-commonjs": "^29.0.3",
-    "@rollup/plugin-json": "^6.1.0",
-    "@rollup/plugin-node-resolve": "^16.0.3",
-    "@rollup/plugin-typescript": "^12.3.1",
+    "@rollup/plugin-commonjs": "^29.1.2",
+    "@rollup/plugin-json": "^6.2.0",
+    "@rollup/plugin-node-resolve": "^16.1.0",
+    "@rollup/plugin-typescript": "^12.4.0",
     "@seriousme/openapi-schema-validator": "^2.12.0",
-    "release-it": "^21.1.3",
-    "rollup": "^4.68.8",
+    "release-it": "^21.2.0",
+    "rollup": "^4.71.0",
     "tslib": "^2.9.1",
-    "tsx": "^4.23.15",
-    "vitest": "^5.1.1",
-    "zod-openapi": "^6.0.2"
+    "tsx": "^4.23.16",
+    "vitest": "^5.1.2",
+    "zod-openapi": "^6.0.3"
   },
   "engines": {
     "node": ">=24.22.2"
