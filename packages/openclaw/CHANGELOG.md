@@ -2,6 +2,18 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.19.0] - 2026-12-14
+
+### 💼 Other
+
+- Sorted package.json
+- Updated core
+- Updated sdk
+
+### 📦 Dependencies
+
+- *(deps)* Update dependencies within peer ranges
+- *(deps)* Depend on @karmaniverous/jeeves ^0.17.0 and jeeves-watcher-sdk ^0.5.0
 ## [0.18.0] - 2026-12-08
 
 ### 🚀 Features
