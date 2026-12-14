@@ -39,7 +39,7 @@
     "node": ">=24.22.2"
   },
   "dependencies": {
-    "@karmaniverous/jeeves": "^0.13.0",
+    "@karmaniverous/jeeves": "^0.17.0",
     "@karmaniverous/jeeves-meta-core": "^0.5.0"
   },
   "devDependencies": {

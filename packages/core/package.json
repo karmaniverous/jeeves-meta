@@ -1,11 +1,11 @@
 {
   "dependencies": {
-    "@karmaniverous/jeeves": "^0.13.0",
+    "@karmaniverous/jeeves": "^0.17.0",
     "zod": "^4.6"
   },
   "devDependencies": {
     "@dotenvx/dotenvx": "^2.38.2",
-    "@rollup/plugin-commonjs": "^29.1.1",
+    "@rollup/plugin-commonjs": "^29.1.2",
     "@rollup/plugin-json": "^6.2.0",
     "@rollup/plugin-node-resolve": "^16.1.0",
     "@rollup/plugin-typescript": "^12.4.0",

@@ -2,7 +2,7 @@
  * Tests for the workspace's jeeves dependencies (#256), run with
  * `node --test`. All four packages declare `@karmaniverous/jeeves` with one
  * caret range on its minor, the service takes a jeeves-watcher-sdk from
- * 0.4.3, the first that depends on jeeves 0.13, and the lockfile installs a
+ * 0.5.0, the first that depends on jeeves 0.17, and the lockfile installs a
  * single jeeves copy (spec Decisions 223, 286).
  */
 
@@ -39,12 +39,12 @@ describe('jeeves dependencies', () => {
     });
   }
 
-  it('the service takes jeeves-watcher-sdk 0.4.3 or later, by caret', () => {
+  it('the service takes jeeves-watcher-sdk 0.5.0 or later, by caret', () => {
     const sdkRange = manifests.service.dependencies[WATCHER_SDK];
     assert.match(sdkRange, /^\^\d+\.\d+\.\d+$/u);
     assert.ok(
-      semver.gte(semver.minVersion(sdkRange), '0.4.3'),
-      `${WATCHER_SDK} ${sdkRange} admits versions that depend on jeeves 0.11`,
+      semver.gte(semver.minVersion(sdkRange), '0.5.0'),
+      `${WATCHER_SDK} ${sdkRange} admits versions that depend on jeeves 0.13`,
     );
   });
 
