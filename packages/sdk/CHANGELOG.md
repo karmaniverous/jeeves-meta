@@ -2,6 +2,18 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.3.0] - 2026-12-14
+
+### 💼 Other
+
+- Removed cross-env
+- Sorted package.json
+- Updated core
+
+### 📦 Dependencies
+
+- *(deps)* Update dependencies within peer ranges
+- *(deps)* Depend on @karmaniverous/jeeves ^0.17.0 and jeeves-watcher-sdk ^0.5.0
 ## [0.2.0] - 2026-12-08
 
 ### 🚀 Features
