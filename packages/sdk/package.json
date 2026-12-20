@@ -4,15 +4,15 @@
     "url": "https://github.com/karmaniverous/jeeves-meta/issues"
   },
   "dependencies": {
-    "@karmaniverous/jeeves": "^0.17.0",
+    "@karmaniverous/jeeves": "^0.17.2",
     "@karmaniverous/jeeves-meta-core": "^0.6.0"
   },
   "description": "Typed TypeScript client for the jeeves-meta HTTP API (metas, synthesis, queue, preview, seed, unlock, status and config), built from jeeves-meta's endpoint catalog.",
   "devDependencies": {
     "@dotenvx/dotenvx": "^2.38.2",
     "@rollup/plugin-typescript": "^12.4.0",
-    "release-it": "^21.2.0",
-    "rollup": "^4.71.0",
+    "release-it": "^21.3.0",
+    "rollup": "^5.1.0",
     "tslib": "^2.9.1",
     "vitest": "^5.1.2"
   },

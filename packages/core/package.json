@@ -1,6 +1,6 @@
 {
   "dependencies": {
-    "@karmaniverous/jeeves": "^0.17.0",
+    "@karmaniverous/jeeves": "^0.17.2",
     "zod": "^4.6"
   },
   "devDependencies": {
@@ -10,8 +10,8 @@
     "@rollup/plugin-node-resolve": "^16.1.0",
     "@rollup/plugin-typescript": "^12.4.0",
     "@seriousme/openapi-schema-validator": "^2.12.0",
-    "release-it": "^21.2.0",
-    "rollup": "^4.71.0",
+    "release-it": "^21.3.0",
+    "rollup": "^5.1.0",
     "tslib": "^2.9.1",
     "tsx": "^4.23.16",
     "vitest": "^5.1.2",

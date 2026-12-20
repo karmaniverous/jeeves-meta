@@ -13,7 +13,7 @@
     "eslint-plugin-tsdoc": "^0.5.4",
     "git-cliff": "^2.14.2",
     "jiti": "^2.7.0",
-    "knip": "^6.56.0",
+    "knip": "^6.57.0",
     "lefthook": "^2.3.3",
     "prettier": "^3.10.3",
     "rimraf": "^6.1.5",
@@ -22,7 +22,7 @@
     "typedoc-plugin-mdn-links": "^5.1.1",
     "typedoc-plugin-replace-text": "^4.2.0",
     "typescript": "^6.0.3",
-    "typescript-eslint": "^8.75.0"
+    "typescript-eslint": "^8.76.0"
   },
   "engines": {
     "node": ">=24.22.2"
