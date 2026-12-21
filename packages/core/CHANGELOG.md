@@ -2,6 +2,11 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.7.0] - 2026-12-21
+
+### 📦 Dependencies
+
+- *(deps)* Update dependencies within peer constraints; jeeves 0.17.2, watcher-sdk 0.6.0, rollup 5
 ## [0.6.0] - 2026-12-14
 
 ### 💼 Other
