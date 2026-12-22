@@ -29,10 +29,11 @@ const before = JSON.parse(
 /** Every tool the plugin registers, as name, description and schema. */
 function registered(): ToolShape[] {
   const tools: ToolShape[] = [];
+  const noop = () => undefined;
   register({
     config: {},
     pluginConfig: {},
-    logger: { info() {}, warn() {}, error() {}, debug() {} },
+    logger: { info: noop, warn: noop, error: noop, debug: noop },
     registerTool: (tool: ToolShape) => {
       tools.push({
         name: tool.name,

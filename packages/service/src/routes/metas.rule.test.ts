@@ -74,7 +74,7 @@ async function list(
 ): Promise<Record<string, Record<string, unknown>>> {
   const res = await app.inject({ method: 'GET', url: `/metas${query}` });
   expect(res.statusCode).toBe(200);
-  const body = res.json<{ metas: Array<Record<string, unknown>> }>();
+  const body = res.json<{ metas: Record<string, unknown>[] }>();
   return Object.fromEntries(
     body.metas.map((m) => [String(m.path).split('/').at(-2) ?? '', m]),
   );

@@ -22,7 +22,7 @@ export async function readArchiveFromDisk(
   metaPath: string,
   limit: number | undefined,
   projectMeta: (m: Record<string, unknown>) => Record<string, unknown>,
-): Promise<Array<Record<string, unknown>>> {
+): Promise<Record<string, unknown>[]> {
   if (limit === 0) return [];
 
   const archiveFiles = listArchiveFiles(metaPath);

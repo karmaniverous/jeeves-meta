@@ -40,16 +40,16 @@ function setup(config?: Record<string, unknown>) {
 }
 
 describe('register', () => {
-  const originalEnv = process.env['JEEVES_CONFIG_ROOT'];
+  const originalEnv = process.env.JEEVES_CONFIG_ROOT;
 
   beforeEach(() => {
-    delete process.env['JEEVES_CONFIG_ROOT'];
+    delete process.env.JEEVES_CONFIG_ROOT;
     resetInit();
   });
 
   afterEach(() => {
-    if (originalEnv === undefined) delete process.env['JEEVES_CONFIG_ROOT'];
-    else process.env['JEEVES_CONFIG_ROOT'] = originalEnv;
+    if (originalEnv === undefined) delete process.env.JEEVES_CONFIG_ROOT;
+    else process.env.JEEVES_CONFIG_ROOT = originalEnv;
     resetInit();
   });
 
@@ -87,7 +87,7 @@ describe('register', () => {
   });
 
   it('meta_service reaches the core tool with JEEVES_CONFIG_ROOT', async () => {
-    process.env['JEEVES_CONFIG_ROOT'] = ROOT;
+    process.env.JEEVES_CONFIG_ROOT = ROOT;
     const { api, tools, warn } = setup();
     register(api);
     expect(warn).not.toHaveBeenCalled();
@@ -139,7 +139,7 @@ describe('register', () => {
   });
 
   describe('standard meta_status tool', () => {
-    const originalUrl = process.env['JEEVES_META_URL'];
+    const originalUrl = process.env.JEEVES_META_URL;
 
     async function statusUrl(config?: Record<string, unknown>) {
       const fetchStub = vi.fn<typeof fetch>(() =>
@@ -164,12 +164,12 @@ describe('register', () => {
     }
 
     beforeEach(() => {
-      delete process.env['JEEVES_META_URL'];
+      delete process.env.JEEVES_META_URL;
     });
 
     afterEach(() => {
-      if (originalUrl === undefined) delete process.env['JEEVES_META_URL'];
-      else process.env['JEEVES_META_URL'] = originalUrl;
+      if (originalUrl === undefined) delete process.env.JEEVES_META_URL;
+      else process.env.JEEVES_META_URL = originalUrl;
     });
 
     it('calls the configured apiUrl', async () => {
@@ -185,7 +185,7 @@ describe('register', () => {
 
   it('declares exactly the conversation hooks it registers (none)', async () => {
     const hooks = await recordRegisteredHooks(register, {
-      logger: { warn: () => {} },
+      logger: { warn: () => undefined },
     });
     const pkg: unknown = JSON.parse(readFileSync('package.json', 'utf-8'));
     expect(validateConversationHooks(pkg, hooks)).toEqual([]);

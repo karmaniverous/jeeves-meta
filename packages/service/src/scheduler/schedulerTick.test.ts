@@ -123,7 +123,7 @@ describe('the scheduler tick', () => {
     await tick();
     await tick();
     const paths = (call: number) =>
-      (selectNext.mock.calls[call][0] as Array<ReturnType<typeof entry>>).map(
+      (selectNext.mock.calls[call][0] as ReturnType<typeof entry>[]).map(
         (e) => e.node.metaPath,
       );
     expect(paths(0)).toEqual(['/b/.meta']);

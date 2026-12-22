@@ -65,7 +65,7 @@ function findOutputPath(): string | undefined {
       if (body.tool !== 'sessions_spawn') continue;
       const args = body.args as Record<string, unknown>;
       const task = args.task as string;
-      const match = task.match(/Write tool at:\n(.+?output-[a-f0-9-]+\.json)/);
+      const match = /Write tool at:\n(.+?output-[a-f0-9-]+\.json)/.exec(task);
       if (match?.[1]) return match[1];
     } catch {
       continue;
@@ -79,11 +79,11 @@ interface MockHandlers {
   /** Called on sessions_spawn to capture/assert args. */
   onSpawn?: (args: Record<string, unknown>) => void;
   /** What sessions_history returns. Defaults to a single endTurn assistant message. */
-  historyMessages?: Array<Record<string, unknown>>;
+  historyMessages?: Record<string, unknown>[];
   /** Called on sessions_history (e.g. to write the output file). */
   onHistory?: () => void;
   /** sessions_list session entries. Default: [\{ key, status: 'done' \}]. */
-  sessions?: Array<Record<string, unknown>>;
+  sessions?: Record<string, unknown>[];
   /** session_status details. Default: \{\} (no timeout). */
   statusDetails?: Record<string, unknown>;
 }

@@ -21,7 +21,7 @@ afterEach(() => {
 
 /** The text of a tool result. */
 function text(result: unknown): string {
-  return (result as { content: Array<{ text: string }> }).content[0].text;
+  return (result as { content: { text: string }[] }).content[0].text;
 }
 
 /** Run a custom tool with `fetch` answering `reply`. */

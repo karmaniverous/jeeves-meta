@@ -74,9 +74,13 @@ function buildMetaListTool(
     },
     execute: async (_id: string, params: Record<string, unknown>) => {
       const filter = params.filter as Record<string, unknown> | undefined;
+      const { pathPrefix } = params;
       return wrap(baseUrl, () =>
         client.listMetas({
-          pathPrefix: (params.pathPrefix as string | undefined) || undefined,
+          pathPrefix:
+            typeof pathPrefix === 'string' && pathPrefix !== ''
+              ? pathPrefix
+              : undefined,
           hasError: flag(filter?.hasError),
           staleHours: str(filter?.staleHours),
           neverSynthesized: flag(filter?.neverSynthesized),

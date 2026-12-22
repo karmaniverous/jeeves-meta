@@ -93,7 +93,7 @@ const reply = (result: unknown) => ({
 /** The fake gateway's record of what it was asked. */
 export interface FakeGateway {
   /** Every invoked tool, in order, with its args. */
-  calls: Array<{ tool: string; args: Record<string, unknown> }>;
+  calls: { tool: string; args: Record<string, unknown> }[];
   /** Polls (`sessions_list` calls) so far. */
   polls: () => number;
 }

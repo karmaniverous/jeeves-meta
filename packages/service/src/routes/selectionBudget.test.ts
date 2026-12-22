@@ -93,7 +93,7 @@ describe.each([
 describe('POST /synthesize without a path', () => {
   it('refreshes the meta list after Tier 2 wrote', async () => {
     const before = await app.inject({ method: 'GET', url: '/queue' });
-    const owners = (body: { automatic: Array<{ path: string }> }) =>
+    const owners = (body: { automatic: { path: string }[] }) =>
       body.automatic.map((a) => a.path.replace(/\/\.meta$/, ''));
     expect(owners(before.json())).toEqual([normalizePath(owed)]);
     await pick('POST', '/synthesize');

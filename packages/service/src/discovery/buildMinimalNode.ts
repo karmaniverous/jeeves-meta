@@ -47,7 +47,7 @@ export async function buildMinimalNode(
     .map((mp) => ({ metaPath: mp, ownerPath: posix.dirname(mp) }))
     .sort((a, b) => a.ownerPath.length - b.ownerPath.length);
 
-  const directChildren: Array<{ metaPath: string; ownerPath: string }> = [];
+  const directChildren: { metaPath: string; ownerPath: string }[] = [];
   for (const c of candidates) {
     const nestedUnderExisting = directChildren.some(
       (d) =>

@@ -94,12 +94,12 @@ async function surfaces() {
   for (const name of Object.keys(CORPUS)) {
     deps.queue.enqueue(join(root, name, '.meta'));
   }
-  const list = await get<{ metas: Array<{ path: string; owedPhase: string }> }>(
+  const list = await get<{ metas: { path: string; owedPhase: string }[] }>(
     '/metas',
   );
   const queue = await get<{
-    pending: Array<{ path: string; owedPhase: string | null }>;
-    automatic: Array<{ path: string; owedPhase: string }>;
+    pending: { path: string; owedPhase: string | null }[];
+    automatic: { path: string; owedPhase: string }[];
   }>('/queue');
   const status = await get<{
     health: { nextPhase: { path: string; phase: string } | null };

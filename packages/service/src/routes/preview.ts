@@ -22,7 +22,7 @@ import { computeStalenessScore } from '../scheduling/index.js';
 import type { RouteDeps } from './index.js';
 
 /** Architect invalidators and the wording `architectReason` uses. */
-const REASONS: ReadonlyArray<readonly [string, string]> = [
+const REASONS: readonly (readonly [string, string])[] = [
   ['firstRun', 'no cached builder (first run)'],
   ['structureHash', 'structure changed'],
   ['steer', 'steer changed'],

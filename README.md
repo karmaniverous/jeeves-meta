@@ -117,13 +117,13 @@ See the [Configuration Guide](packages/service/guides/configuration.md) for all 
 
 ```bash
 npm install
-npm run build       # build both packages
-npm run lint        # lint both packages
-npm run typecheck   # typecheck both packages
+npm run verify      # every check: format, lint, types, unused code, tests, builds, docs
+npm run build       # build every package
 npm test            # run all tests
-npm run knip        # detect unused exports/deps
 npm run docs        # generate TypeDoc documentation
 ```
+
+The tooling and its configs come from [`@karmaniverous/repo-tools`](https://github.com/karmaniverous/repo-tools), and CI from [`karmaniverous/ci`](https://github.com/karmaniverous/ci). To release a package, run `npm run release` in its folder; see [Releasing](https://github.com/karmaniverous/repo-tools#releasing).
 
 ## Documentation
 

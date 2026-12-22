@@ -126,11 +126,11 @@ describe('phase-state operator surfaces (Task #18)', () => {
 
       const res = await app.inject({ method: 'GET', url: '/queue' });
       const body = res.json<{
-        pending: Array<{
+        pending: {
           path: string;
           owedPhase: string | null;
           enqueuedAt: string;
-        }>;
+        }[];
       }>();
 
       expect(body.pending).toHaveLength(2);
@@ -166,7 +166,7 @@ describe('phase-state operator surfaces (Task #18)', () => {
 
         const res = await app.inject({ method: 'GET', url: '/queue' });
         const body = res.json<{
-          pending: Array<{ owedPhase: string | null }>;
+          pending: { owedPhase: string | null }[];
         }>();
 
         expect(body.pending[0].owedPhase).toBe('architect');

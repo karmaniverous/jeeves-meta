@@ -1,14 +1,8 @@
 {
-  "extends": "../../tsconfig.json",
+  "extends": ["@karmaniverous/repo-tools/tsconfig/base.json"],
   "compilerOptions": {
-    "isolatedModules": false,
-    "types": ["node", "vitest/globals"]
+    "tsBuildInfoFile": "./.tsbuildinfo"
   },
-  "include": [
-    "src/**/*",
-    "scripts/**/*",
-    "rollup.config.ts",
-    "vitest.config.ts"
-  ],
-  "exclude": ["dist", "node_modules", ".rollup.cache"]
+  "exclude": ["coverage", "dist", "docs", "node_modules"],
+  "include": ["**/*", ".release-it.ts"]
 }

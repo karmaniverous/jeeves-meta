@@ -1,1 +1,5 @@
-# lefthook config
+# Lefthook: the shared git hooks from @karmaniverous/repo-tools. Seeded
+# once; this file is the repo's to change.
+source_dir: node_modules/@karmaniverous/repo-tools/lefthook
+extends:
+  - node_modules/@karmaniverous/repo-tools/lefthook/base.yml

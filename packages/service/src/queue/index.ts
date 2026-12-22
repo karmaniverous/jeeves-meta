@@ -44,7 +44,7 @@ export interface EnqueueResult {
 /** Snapshot of queue state for the /status endpoint. */
 export interface QueueState {
   depth: number;
-  items: Array<{ path: string; enqueuedAt: string }>;
+  items: { path: string; enqueuedAt: string }[];
 }
 
 const DEPTH_WARNING_THRESHOLD = 3;

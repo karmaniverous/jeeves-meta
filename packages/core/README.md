@@ -1,6 +1,6 @@
 # @karmaniverous/jeeves-meta-core
 
-Shared types, schemas, the endpoint catalog and utilities for the jeeves-meta monorepo. This package is the single source of truth for the API contract: the [service](../service/) registers its routes from it, and the [SDK](../sdk/) and [OpenClaw plugin](../openclaw/) call them through it.
+Shared types, schemas, the endpoint catalog and utilities for the jeeves-meta monorepo. This package is the single source of truth for the API contract: the [service](https://github.com/karmaniverous/jeeves-meta/tree/main/packages/service) registers its routes from it, and the [SDK](https://github.com/karmaniverous/jeeves-meta/tree/main/packages/sdk) and [OpenClaw plugin](https://github.com/karmaniverous/jeeves-meta/tree/main/packages/openclaw) call them through it.
 
 ## Install
 

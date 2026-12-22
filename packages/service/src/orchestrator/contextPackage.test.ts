@@ -7,7 +7,8 @@
 
 import { mkdirSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { posix } from 'node:path';
+// Forward slashes, as discovery and the watcher give paths on Windows too.
+import { join } from 'node:path/posix';
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -18,8 +19,6 @@ import { normalizePath } from '../normalizePath.js';
 import type { MetaJson } from '../schema/index.js';
 import { buildContextPackage } from './contextPackage.js';
 
-// Forward slashes, as discovery and the watcher give paths on Windows too.
-const { join } = posix;
 const testRoot = normalizePath(
   join(tmpdir(), `jeeves-meta-ctx-${Date.now().toString()}`),
 );

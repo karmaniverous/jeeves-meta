@@ -12,7 +12,7 @@ import { resolveLink } from './resolveLink.js';
 
 export type ProgressPhase = 'architect' | 'builder' | 'critic';
 
-export type ProgressEvent = {
+export interface ProgressEvent {
   type: 'phase_start' | 'phase_complete' | 'error';
   /** Owner path (not .meta path) of the entity being synthesized. */
   path: string;
@@ -24,21 +24,21 @@ export type ProgressEvent = {
   declined?: boolean;
   /** Why the build was declined; empty unless declined. */
   reason?: string;
-};
+}
 
 /** Compiled Handlebars templates for the three progress event types. */
-export type CompiledTemplates = {
+export interface CompiledTemplates {
   phaseStart: HandlebarsTemplateDelegate;
   phaseEnd: HandlebarsTemplateDelegate;
   phaseError: HandlebarsTemplateDelegate;
-};
+}
 
 /** Raw (string) template config — mirrors the schema definition. */
-export type TemplateStrings = {
+export interface TemplateStrings {
   phaseStart: string;
   phaseEnd: string;
   phaseError: string;
-};
+}
 
 /** Compile raw template strings into Handlebars delegates. */
 export function compileTemplates(
@@ -61,12 +61,12 @@ function formatNumber(n: number): string {
 }
 
 /** Link-resolution options for {@link renderProgressEvent}. */
-export type RenderLinkOptions = {
+export interface RenderLinkOptions {
   /** jeeves-server machine key seed. */
   serverKey?: string;
   /** Called with the HTTP status when the server refuses the request. */
   onUnauthorized?: (status: number) => void;
-};
+}
 
 /** Path and link fields of the template data bag. */
 type PathFields = Pick<

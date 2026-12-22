@@ -161,7 +161,7 @@ describe('POST /synthesize with a path', () => {
     // GET /metas agrees with the answer (Decision 275(c)).
     const list = await server.inject({ method: 'GET', url: '/metas' });
     expect(
-      list.json<{ metas: Array<{ owedPhase: string }> }>().metas[0].owedPhase,
+      list.json<{ metas: { owedPhase: string }[] }>().metas[0].owedPhase,
     ).toBe('architect');
   });
 

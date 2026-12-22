@@ -55,7 +55,7 @@ export class GatewayClient {
     const headers: Record<string, string> = {
       'Content-Type': 'application/json',
     };
-    if (this.apiKey) headers['Authorization'] = 'Bearer ' + this.apiKey;
+    if (this.apiKey) headers.Authorization = 'Bearer ' + this.apiKey;
 
     const res = await fetch(this.gatewayUrl + '/tools/invoke', {
       method: 'POST',
@@ -115,7 +115,7 @@ export class GatewayClient {
       });
       const sessions = (result.result?.details?.sessions ??
         result.result?.sessions ??
-        []) as Array<{ key: string; totalTokens?: number; status?: string }>;
+        []) as { key: string; totalTokens?: number; status?: string }[];
       const match = sessions.find((s) => s.key === sessionKey);
       if (!match) return { completed: true, timedOut: false };
       return {

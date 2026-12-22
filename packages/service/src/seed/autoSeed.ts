@@ -99,7 +99,7 @@ export async function autoSeedPass(
   }
 
   // Filter out paths that already have .meta/meta.json
-  const toSeed: Array<{ path: string } & CreateMetaOptions> = [];
+  const toSeed: ({ path: string } & CreateMetaOptions)[] = [];
   for (const [path, opts] of candidates) {
     if (!metaExists(path)) {
       toSeed.push({ path, ...opts });

@@ -26,7 +26,7 @@ export {
   type TemplateStrings,
 } from './render.js';
 
-export type ProgressReporterConfig = {
+export interface ProgressReporterConfig {
   gatewayUrl: string;
   gatewayApiKey?: string;
   /**
@@ -52,9 +52,9 @@ export type ProgressReporterConfig = {
   serverKey?: string;
   /** Handlebars template strings for each progress event type. */
   templates?: Partial<TemplateStrings>;
-};
+}
 
-type GatewayInvokeRequest = {
+interface GatewayInvokeRequest {
   tool: 'message';
   args: {
     action: 'send';
@@ -62,7 +62,7 @@ type GatewayInvokeRequest = {
     message: string;
     channel?: string;
   };
-};
+}
 
 export class ProgressReporter {
   private readonly config: ProgressReporterConfig;
