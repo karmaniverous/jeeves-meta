@@ -105,6 +105,15 @@ describe('persistPhaseState', () => {
     expect(written._id).toMatch(/^[0-9a-f-]{36}$/);
   });
 
+  it.each([null, '', undefined])(
+    'gives a meta whose _id is %j a new one',
+    async (_id) => {
+      store({ _id } as MetaJson);
+      const written = await persistPhaseState(base({}), fresh, {});
+      expect(written._id).toMatch(/^[0-9a-f-]{36}$/);
+    },
+  );
+
   it('logs the #212 diagnostics at debug when nothing changed on disk', async () => {
     const read: MetaJson = { _id: 'id', _generatedAt: 'T1', _content: 'a' };
     store(read);

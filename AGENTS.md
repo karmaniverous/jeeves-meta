@@ -13,6 +13,7 @@ Standing rules for any agent working in this repository.
 
 ## Commits
 
+- Lefthook runs on commit: it refuses a branch name outside the GitHub-flow policy (`feature/…`, `bugfix/…`, `chore/…`, `docs/…`, …, no dots) and adds the issue prefix from the branch name.
 - Every commit message starts with the branch's issue prefix (for example `[234] `) followed by a conventional-commit type: `[234] feat(service): ...`.
 - Breaking commits carry a `BREAKING CHANGE:` footer that points at the migration guide.
 - Commit and push immediately after every commit. Never force-push.

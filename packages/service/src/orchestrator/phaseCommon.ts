@@ -146,7 +146,7 @@ export async function persistPhaseState(
     }).filter(([, value]) => value !== undefined),
   ) as MetaJson;
 
-  if (merged._id === undefined || merged._id === '') {
+  if (typeof merged._id !== 'string' || merged._id === '') {
     merged._id = randomUUID();
   }
 
