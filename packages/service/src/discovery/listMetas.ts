@@ -29,7 +29,7 @@ export interface MetaEntry {
   depth: number;
   /** Scheduling emphasis multiplier. */
   emphasis: number;
-  /** Seconds since last synthesis, or Infinity if never synthesized. */
+  /** Seconds since last synthesis, or 365 days if never synthesized. */
   stalenessSeconds: number;
   /** ISO timestamp of last synthesis, or null. */
   lastSynthesized: string | null;
@@ -39,11 +39,11 @@ export interface MetaEntry {
   locked: boolean;
   /** Whether this meta is disabled (skipped during staleness scheduling). */
   disabled: boolean;
-  /** Cumulative architect tokens, or null if never run. */
+  /** Tokens of the last architect run that reported them, or null. */
   architectTokens: number | null;
-  /** Cumulative builder tokens, or null if never run. */
+  /** Tokens of the last builder run that reported them, or null. */
   builderTokens: number | null;
-  /** Cumulative critic tokens, or null if never run. */
+  /** Tokens of the last critic run that reported them, or null. */
   criticTokens: number | null;
   /** Number of direct children in the ownership tree. */
   children: number;
