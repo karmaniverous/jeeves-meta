@@ -9,7 +9,6 @@
  */
 
 import { connectionFail, fail, type ToolResult } from '@karmaniverous/jeeves';
-import { CatalogClientError } from '@karmaniverous/jeeves/catalog';
 import {
   errorBodyText,
   isMetaError,
@@ -19,6 +18,16 @@ import {
 import { PLUGIN_ID } from './constants.js';
 
 /**
+ * Whether a value is jeeves' `CatalogClientError`, told by name: an installed
+ * SDK can sit on another jeeves version, whose class isn't this plugin's.
+ *
+ * @param value - What the SDK gave as a cause.
+ * @returns True for a `CatalogClientError` of any jeeves copy.
+ */
+const isCatalogClientError = (value: unknown): value is Error =>
+  value instanceof Error && value.name === 'CatalogClientError';
+
+/**
  * The error a status-0 `MetaError` wraps (the network error), so
  * connection guidance sees the same cause it saw in 0.16.0.
  *
@@ -26,8 +35,9 @@ import { PLUGIN_ID } from './constants.js';
  * @returns The underlying error, or the MetaError itself.
  */
 function underlying(error: MetaError): unknown {
-  const inner =
-    error.cause instanceof CatalogClientError ? error.cause.cause : error.cause;
+  const inner = isCatalogClientError(error.cause)
+    ? error.cause.cause
+    : error.cause;
   return inner ?? error;
 }
 

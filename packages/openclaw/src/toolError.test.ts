@@ -15,6 +15,14 @@ import { toolError } from './toolError.js';
 
 const BASE = 'http://127.0.0.1:1938';
 
+/** What `fetch` rejects with when nothing listens on the port. */
+const refused = () =>
+  Object.assign(new TypeError('fetch failed'), {
+    cause: Object.assign(new Error('connect ECONNREFUSED'), {
+      code: 'ECONNREFUSED',
+    }),
+  });
+
 afterEach(() => {
   vi.unstubAllGlobals();
 });
@@ -55,14 +63,30 @@ describe('custom tool errors', () => {
   });
 
   it('gives connection guidance when the service is unreachable', async () => {
-    const refused = Object.assign(new TypeError('fetch failed'), {
-      cause: Object.assign(new Error('connect ECONNREFUSED'), {
-        code: 'ECONNREFUSED',
-      }),
-    });
-    const result = await run('meta_list', {}, () => Promise.reject(refused));
+    const result = await run('meta_list', {}, () => Promise.reject(refused()));
     expect(text(result)).toContain(BASE);
     expect(text(result)).not.toMatch(/^Error: HTTP/);
+  });
+
+  /** The class of the same name in another installed jeeves. */
+  class CatalogClientError extends Error {
+    override readonly name = 'CatalogClientError';
+  }
+
+  it.each([
+    [
+      'wrapped by another jeeves copy',
+      new CatalogClientError('listMetas request failed', { cause: refused() }),
+    ],
+    ['not wrapped', refused()],
+  ])('gives connection guidance for a network error %s', (_, cause) => {
+    const error = new MetaError({
+      code: 'network_error',
+      status: 0,
+      message: 'listMetas request failed',
+      cause,
+    });
+    expect(text(toolError(error, BASE))).toContain(BASE);
   });
 
   it('reads Error: <message> for a reply that breaks its schema', async () => {
