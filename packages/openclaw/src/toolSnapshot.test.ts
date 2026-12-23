@@ -7,7 +7,8 @@
  * The standard tools come from jeeves' `createPluginToolset`; their input
  * schemas changed with jeeves 0.11.0 (T2), as listed in `JEEVES_0_11`.
  * `meta_list` gains the `errorCode` filter on purpose in 0.18.0 (Decision
- * 234), as `withErrorCode` applies to the 0.16.0 schema.
+ * 234), and its `pathPrefix` now says that it takes a full path, as
+ * `metaListNow` applies to the 0.16.0 schema.
  */
 
 import { readFileSync } from 'node:fs';
@@ -77,10 +78,11 @@ const JEEVES_0_11: Readonly<Record<string, unknown>> = {
   },
 };
 
-/** The 0.16.0 `meta_list` schema with 0.18.0's `errorCode` filter. */
-function withErrorCode(old: ToolShape): ToolShape {
+/** The 0.16.0 `meta_list` schema with the changes made on purpose since. */
+function metaListNow(old: ToolShape): ToolShape {
   const parameters = structuredClone(old.parameters) as {
     properties: {
+      pathPrefix: { description: string };
       filter: { description: string; properties: Record<string, unknown> };
     };
   };
@@ -90,6 +92,8 @@ function withErrorCode(old: ToolShape): ToolShape {
     'disabled (boolean), errorCode (string: an exact _error.code, e.g. EMPTY_BRIEF_REJECTED for rejected metas).',
   );
   filter.properties.errorCode = { type: 'string' };
+  parameters.properties.pathPrefix.description =
+    'Only metas in this directory or below it. Give the full path (e.g. "j:/domains/github"; case matters); part of a path matches nothing.';
   return { ...old, parameters };
 }
 
@@ -97,7 +101,7 @@ function withErrorCode(old: ToolShape): ToolShape {
 function expectedNow(old: ToolShape): ToolShape {
   if (old.name in JEEVES_0_11)
     return { ...old, parameters: JEEVES_0_11[old.name] };
-  return old.name === 'meta_list' ? withErrorCode(old) : old;
+  return old.name === 'meta_list' ? metaListNow(old) : old;
 }
 
 describe('tools against 0.16.0', () => {

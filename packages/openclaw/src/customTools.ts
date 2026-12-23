@@ -50,7 +50,8 @@ function buildMetaListTool(
       properties: {
         pathPrefix: {
           type: 'string',
-          description: 'Filter metas by path prefix (e.g. "github/").',
+          description:
+            'Only metas in this directory or below it. Give the full path (e.g. "j:/domains/github"; case matters); part of a path matches nothing.',
         },
         filter: {
           type: 'object',
