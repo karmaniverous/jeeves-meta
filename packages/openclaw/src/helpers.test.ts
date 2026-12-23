@@ -24,18 +24,18 @@ function makeApi(config?: Record<string, unknown>): PluginApi {
         },
       },
     },
-    registerTool: () => {},
+    registerTool: () => undefined,
   };
 }
 
 describe('resolvePluginSetting', () => {
-  const originalEnv = process.env['TEST_RESOLVE_VAR'];
+  const originalEnv = process.env.TEST_RESOLVE_VAR;
 
   afterEach(() => {
     if (originalEnv === undefined) {
-      delete process.env['TEST_RESOLVE_VAR'];
+      delete process.env.TEST_RESOLVE_VAR;
     } else {
-      process.env['TEST_RESOLVE_VAR'] = originalEnv;
+      process.env.TEST_RESOLVE_VAR = originalEnv;
     }
   });
 
@@ -54,7 +54,7 @@ describe('resolvePluginSetting', () => {
 
   it('falls back to env var when plugin config is absent', () => {
     const api = makeApi({});
-    process.env['TEST_RESOLVE_VAR'] = 'from-env';
+    process.env.TEST_RESOLVE_VAR = 'from-env';
     expect(
       resolvePluginSetting(
         api,
@@ -68,7 +68,7 @@ describe('resolvePluginSetting', () => {
 
   it('falls back to default when both are absent', () => {
     const api = makeApi({});
-    delete process.env['TEST_RESOLVE_VAR'];
+    delete process.env.TEST_RESOLVE_VAR;
     expect(
       resolvePluginSetting(
         api,
@@ -82,7 +82,7 @@ describe('resolvePluginSetting', () => {
 
   it('prefers plugin config over env var', () => {
     const api = makeApi({ myKey: 'from-plugin' });
-    process.env['TEST_RESOLVE_VAR'] = 'from-env';
+    process.env.TEST_RESOLVE_VAR = 'from-env';
     expect(
       resolvePluginSetting(
         api,
@@ -96,13 +96,13 @@ describe('resolvePluginSetting', () => {
 });
 
 describe('resolveConfigRoot', () => {
-  const originalEnv = process.env['JEEVES_CONFIG_ROOT'];
+  const originalEnv = process.env.JEEVES_CONFIG_ROOT;
 
   afterEach(() => {
     if (originalEnv === undefined) {
-      delete process.env['JEEVES_CONFIG_ROOT'];
+      delete process.env.JEEVES_CONFIG_ROOT;
     } else {
-      process.env['JEEVES_CONFIG_ROOT'] = originalEnv;
+      process.env.JEEVES_CONFIG_ROOT = originalEnv;
     }
   });
 
@@ -112,7 +112,7 @@ describe('resolveConfigRoot', () => {
   });
 
   it('prefers api.pluginConfig over plugin entry config and env', () => {
-    process.env['JEEVES_CONFIG_ROOT'] = '/env/config';
+    process.env.JEEVES_CONFIG_ROOT = '/env/config';
     const api: PluginApi = {
       ...makeApi({ configRoot: '/entry/config' }),
       pluginConfig: { configRoot: '/own/config' },
@@ -122,18 +122,18 @@ describe('resolveConfigRoot', () => {
 
   it('returns env var when plugin config absent', () => {
     const api = makeApi({});
-    process.env['JEEVES_CONFIG_ROOT'] = '/env/config';
+    process.env.JEEVES_CONFIG_ROOT = '/env/config';
     expect(resolveConfigRoot(api)).toBe('/env/config');
   });
 
   it('returns undefined (does not throw) when neither is set', () => {
     const api = makeApi({});
-    delete process.env['JEEVES_CONFIG_ROOT'];
+    delete process.env.JEEVES_CONFIG_ROOT;
     expect(resolveConfigRoot(api)).toBeUndefined();
   });
 
   it('ignores an empty pluginConfig value', () => {
-    delete process.env['JEEVES_CONFIG_ROOT'];
+    delete process.env.JEEVES_CONFIG_ROOT;
     const api: PluginApi = { ...makeApi({}), pluginConfig: { configRoot: '' } };
     expect(resolveConfigRoot(api)).toBeUndefined();
   });
@@ -152,7 +152,7 @@ describe('CONFIG_ROOT_MISSING_MESSAGE', () => {
 describe('getServiceUrl', () => {
   it('delegates with correct default', () => {
     const api = makeApi({});
-    delete process.env['JEEVES_META_URL'];
+    delete process.env.JEEVES_META_URL;
     expect(getServiceUrl(api)).toBe('http://127.0.0.1:1938');
   });
 });

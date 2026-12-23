@@ -36,7 +36,7 @@ export function contentChanged(
  * @returns The latest as epoch milliseconds, or undefined when none.
  */
 export function latestTime(
-  ...times: Array<string | undefined>
+  ...times: (string | undefined)[]
 ): number | undefined {
   const ms = times
     .filter((t): t is string => t !== undefined)

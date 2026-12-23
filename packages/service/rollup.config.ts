@@ -1,16 +1,14 @@
+/**
+ * Rollup config: the shared preset from `@karmaniverous/repo-tools`, for the
+ * `jeeves-meta` command, with its built-in prompts copied beside it.
+ *
+ * @module
+ */
 import { readFileSync } from 'node:fs';
 
-import commonjsPlugin from '@rollup/plugin-commonjs';
-import jsonPlugin from '@rollup/plugin-json';
-import { nodeResolve } from '@rollup/plugin-node-resolve';
-import typescriptPlugin from '@rollup/plugin-typescript';
-import type { Plugin, RollupOptions } from 'rollup';
+import { createRollupConfig } from '@karmaniverous/repo-tools/rollup';
+import type { Plugin } from 'rollup';
 import copyPlugin from 'rollup-plugin-copy';
-
-const onwarn: RollupOptions['onwarn'] = (warning, warn) => {
-  if (warning.code === 'CIRCULAR_DEPENDENCY') return;
-  warn(warning);
-};
 
 const PROMPT_FILES = ['architect.md', 'critic.md'];
 
@@ -30,54 +28,13 @@ const verifyPrompts = (): Plugin => ({
   },
 });
 
-const external = [
-  '@karmaniverous/jeeves',
-  '@karmaniverous/jeeves-meta-core',
-  'commander',
-  'croner',
-  'fastify',
-  'handlebars',
-  'pino',
-  'pino/file',
-  'zod',
-  'tslib',
-  /^node:/,
-];
-
-const buildCli: RollupOptions = {
-  input: 'src/cli.ts',
-  external,
-  onwarn,
-  output: {
-    dir: 'dist/cli/jeeves-meta',
-    entryFileNames: 'index.js',
-    format: 'esm',
-    banner: '#!/usr/bin/env node',
-    inlineDynamicImports: true,
-  },
-  plugins: [
-    commonjsPlugin(),
-    jsonPlugin(),
-    nodeResolve(),
-    typescriptPlugin({
-      tsconfig: './tsconfig.json',
-      outputToFilesystem: false,
-      outDir: 'dist/cli/jeeves-meta',
-      exclude: ['**/*.test.ts', '**/*.d.ts'],
-      noEmit: false,
-      declaration: false,
-      incremental: false,
-      rootDir: './src',
-      // Type against the built core package, not the source path mapping
-      // used by typecheck/tests (see tsconfig.json).
-      paths: {},
-    }),
+export default createRollupConfig({
+  bin: { 'jeeves-meta': 'src/cli.ts' },
+  plugins: () => [
     // The bundled prompt loader (src/prompts/index.ts) reads `<package root>/dist/prompts`.
     copyPlugin({
       targets: [{ src: 'src/prompts/*.md', dest: 'dist/prompts' }],
     }),
     verifyPrompts(),
   ],
-};
-
-export default [buildCli];
+});

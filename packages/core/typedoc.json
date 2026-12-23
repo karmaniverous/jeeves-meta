@@ -1,0 +1,12 @@
+{
+  "$schema": "https://typedoc.org/schema.json",
+  "extends": ["@karmaniverous/repo-tools/typedoc/base.json"],
+  "entryPoints": ["./src/index.ts"],
+  "intentionallyNotExported": [
+    "src/endpoints.ts:Entry",
+    "src/endpoints.ts:Descriptor",
+    "src/endpoints.ts:Name",
+    "src/endpoints.ts:Method",
+    "src/endpoints.ts:Descriptors"
+  ]
+}

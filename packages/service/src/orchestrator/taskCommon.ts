@@ -73,7 +73,7 @@ function appendMetaSections(
   sections: string[],
   heading: string,
   metas: Record<string, unknown>,
-  condenseMissing: boolean = false,
+  condenseMissing = false,
   changed: ReadonlySet<string> = new Set(),
 ): void {
   if (Object.keys(metas).length === 0) return;

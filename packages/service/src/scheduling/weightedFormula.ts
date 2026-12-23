@@ -35,11 +35,11 @@ export interface StalenessCandidate {
  * @returns Same array with effectiveStaleness computed.
  */
 export function computeEffectiveStaleness(
-  candidates: Array<{
+  candidates: {
     node: MetaNode;
     meta: MetaJson;
     actualStaleness: number;
-  }>,
+  }[],
   depthWeight: number,
 ): StalenessCandidate[] {
   if (candidates.length === 0) return [];

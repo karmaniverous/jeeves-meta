@@ -84,11 +84,11 @@ describe('GET /metas/:path — crossRefs status', () => {
 
     expect(res.statusCode).toBe(200);
     const body = res.json<{
-      crossRefs: Array<{
+      crossRefs: {
         path: string;
         status: string;
         hasContent?: boolean;
-      }>;
+      }[];
     }>();
 
     expect(Array.isArray(body.crossRefs)).toBe(true);

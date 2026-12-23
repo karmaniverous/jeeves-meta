@@ -44,7 +44,7 @@ function makeApi(config?: Record<string, unknown>): PluginApi {
   return {
     config: { plugins: { entries: { [PLUGIN_ID]: { config } } } },
     resolvePath: () => ROOT,
-    registerTool: () => {},
+    registerTool: () => undefined,
   };
 }
 
@@ -60,16 +60,16 @@ function fakeTool(): ToolDescriptor {
 }
 
 describe('createConfigRootGate', () => {
-  const originalEnv = process.env['JEEVES_CONFIG_ROOT'];
+  const originalEnv = process.env.JEEVES_CONFIG_ROOT;
 
   beforeEach(() => {
-    delete process.env['JEEVES_CONFIG_ROOT'];
+    delete process.env.JEEVES_CONFIG_ROOT;
     resetInit();
   });
 
   afterEach(() => {
-    if (originalEnv === undefined) delete process.env['JEEVES_CONFIG_ROOT'];
-    else process.env['JEEVES_CONFIG_ROOT'] = originalEnv;
+    if (originalEnv === undefined) delete process.env.JEEVES_CONFIG_ROOT;
+    else process.env.JEEVES_CONFIG_ROOT = originalEnv;
     resetInit();
   });
 
@@ -94,7 +94,7 @@ describe('createConfigRootGate', () => {
   });
 
   it('initializes core from JEEVES_CONFIG_ROOT', () => {
-    process.env['JEEVES_CONFIG_ROOT'] = ROOT;
+    process.env.JEEVES_CONFIG_ROOT = ROOT;
     const gate = createConfigRootGate(makeApi({}));
     expect(gate.ensure()).toEqual({ ok: true, configRoot: ROOT });
     expect(getConfigRoot()).toBe(ROOT);
@@ -103,15 +103,15 @@ describe('createConfigRootGate', () => {
   it('picks up config that appears after the gate was created', () => {
     const gate = createConfigRootGate(makeApi({}));
     expect(gate.ensure().ok).toBe(false);
-    process.env['JEEVES_CONFIG_ROOT'] = ROOT;
+    process.env.JEEVES_CONFIG_ROOT = ROOT;
     expect(gate.ensure()).toEqual({ ok: true, configRoot: ROOT });
   });
 
   it('caches the resolved root', () => {
-    process.env['JEEVES_CONFIG_ROOT'] = ROOT;
+    process.env.JEEVES_CONFIG_ROOT = ROOT;
     const gate = createConfigRootGate(makeApi({}));
     gate.ensure();
-    delete process.env['JEEVES_CONFIG_ROOT'];
+    delete process.env.JEEVES_CONFIG_ROOT;
     expect(gate.ensure()).toEqual({ ok: true, configRoot: ROOT });
   });
 
@@ -132,7 +132,7 @@ describe('createConfigRootGate', () => {
 
 describe('warnIfConfigRootMissing', () => {
   beforeEach(() => {
-    delete process.env['JEEVES_CONFIG_ROOT'];
+    delete process.env.JEEVES_CONFIG_ROOT;
   });
 
   it('warns through api.logger when unset', () => {
@@ -142,7 +142,7 @@ describe('warnIfConfigRootMissing', () => {
   });
 
   it('falls back to console.warn without a host logger', () => {
-    const spy = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const spy = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
     try {
       warnIfConfigRootMissing(makeApi({}));
       expect(spy).toHaveBeenCalledExactlyOnceWith(CONFIG_ROOT_WARNING);
@@ -163,7 +163,7 @@ describe('warnIfConfigRootMissing', () => {
 
 describe('requireConfigRoot', () => {
   beforeEach(() => {
-    delete process.env['JEEVES_CONFIG_ROOT'];
+    delete process.env.JEEVES_CONFIG_ROOT;
     resetInit();
   });
 

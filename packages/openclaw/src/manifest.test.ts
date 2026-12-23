@@ -30,7 +30,7 @@ describe('openclaw.plugin.json', () => {
   });
 
   it('declares apiUrl with the local default port', () => {
-    expect(manifest.configSchema.properties['apiUrl']).toMatchObject({
+    expect(manifest.configSchema.properties.apiUrl).toMatchObject({
       type: 'string',
       default: 'http://127.0.0.1:1938',
     });

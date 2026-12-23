@@ -91,7 +91,7 @@ describe('GET /metas — list with filters', () => {
     });
     const body = res.json<{
       summary: { total: number };
-      metas: Array<{ path: string }>;
+      metas: { path: string }[];
     }>();
 
     expect(body.summary.total).toBe(1);
@@ -128,7 +128,7 @@ describe('GET /metas — list with filters', () => {
     });
     const body = res.json<{
       summary: { total: number };
-      metas: Array<{ hasError: boolean }>;
+      metas: { hasError: boolean }[];
     }>();
 
     expect(body.metas).toHaveLength(1);
@@ -159,7 +159,7 @@ describe('GET /metas — list with filters', () => {
     });
     const body = res.json<{
       summary: { total: number };
-      metas: Array<{ path: string }>;
+      metas: { path: string }[];
     }>();
 
     expect(body.metas).toHaveLength(1);
@@ -190,7 +190,7 @@ describe('GET /metas — list with filters', () => {
     });
     const bodyTrue = resTrue.json<{
       summary: { total: number };
-      metas: Array<{ lastSynthesized: string | null }>;
+      metas: { lastSynthesized: string | null }[];
     }>();
     expect(bodyTrue.metas).toHaveLength(1);
     expect(bodyTrue.metas[0]?.lastSynthesized).toBeNull();
@@ -202,7 +202,7 @@ describe('GET /metas — list with filters', () => {
     });
     const bodyFalse = resFalse.json<{
       summary: { total: number };
-      metas: Array<{ lastSynthesized: string | null }>;
+      metas: { lastSynthesized: string | null }[];
     }>();
     expect(bodyFalse.metas).toHaveLength(1);
     expect(bodyFalse.metas[0]?.lastSynthesized).not.toBeNull();
@@ -226,7 +226,7 @@ describe('GET /metas — list with filters', () => {
       method: 'GET',
       url: '/metas?fields=path,hasError',
     });
-    const body = res.json<{ metas: Array<Record<string, unknown>> }>();
+    const body = res.json<{ metas: Record<string, unknown>[] }>();
 
     expect(body.metas).toHaveLength(1);
     const meta = body.metas[0];
@@ -257,7 +257,7 @@ describe('GET /metas — list with filters', () => {
       url: '/metas?disabled=true',
     });
     const bodyTrue = resTrue.json<{
-      metas: Array<{ disabled: boolean; path: string }>;
+      metas: { disabled: boolean; path: string }[];
     }>();
     expect(bodyTrue.metas).toHaveLength(1);
     expect(bodyTrue.metas[0]?.disabled).toBe(true);
@@ -268,7 +268,7 @@ describe('GET /metas — list with filters', () => {
       url: '/metas?disabled=false',
     });
     const bodyFalse = resFalse.json<{
-      metas: Array<{ disabled: boolean; path: string }>;
+      metas: { disabled: boolean; path: string }[];
     }>();
     expect(bodyFalse.metas).toHaveLength(1);
     expect(bodyFalse.metas[0]?.disabled).toBe(false);

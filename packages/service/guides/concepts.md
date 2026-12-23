@@ -51,11 +51,11 @@ When a referenced meta's `_content` changes, the referencing meta's builder is i
 
 ## Staleness
 
-A meta is stale when one of its own scope files was modified after its builder last started or its architect last attempted, whichever is later (see [Change-Detection Records](#change-detection-records-_inputs)). The scheduler uses a weighted formula incorporating tree depth and per-meta emphasis to prioritize which meta to synthesize next.
+A meta is stale when one of its own scope files was modified after its builder last started or its architect last attempted, whichever is later (see [Change-Detection Records](#change-detection-records)). The scheduler uses a weighted formula incorporating tree depth and per-meta emphasis to prioritize which meta to synthesize next.
 
 Set `_disabled: true` on a meta to exclude it from automatic staleness scheduling. Disabled metas are never selected by the scheduler or by the auto-select path of `POST /synthesize`, but manual triggers (`meta_trigger` with an explicit path, or `POST /synthesize` with an explicit path) still run them.
 
-## Change-Detection Records (`_inputs`)
+## Change-Detection Records
 
 Each phase records what it ran with, as hashes, in the engine-managed `_inputs` property. Change detection (the scheduler's Tier 2 pass) compares a meta's current inputs with these records:
 

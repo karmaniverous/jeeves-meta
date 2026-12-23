@@ -72,9 +72,9 @@ export function parseBuilderDecline(output: string): BuilderDecline | null {
   if (output.trim() === ANNOUNCE_SKIP) return { reason: ANNOUNCE_SKIP };
   if (parseBuilderOutput(output)) return null;
   return findJsonObject(output, (parsed) =>
-    parsed['_unchanged'] === true
+    parsed._unchanged === true
       ? {
-          reason: typeof parsed['reason'] === 'string' ? parsed['reason'] : '',
+          reason: typeof parsed.reason === 'string' ? parsed.reason : '',
         }
       : null,
   );
@@ -131,15 +131,15 @@ function toBuilderOutput(
   parsed: Record<string, unknown>,
 ): BuilderOutput | null {
   const content =
-    typeof parsed['_content'] === 'string'
-      ? parsed['_content']
-      : typeof parsed['content'] === 'string'
-        ? parsed['content']
+    typeof parsed._content === 'string'
+      ? parsed._content
+      : typeof parsed.content === 'string'
+        ? parsed.content
         : null;
   if (content === null) return null;
 
   // _state is the ONLY underscore key the builder is allowed to set.
-  const state = '_state' in parsed ? parsed['_state'] : undefined;
+  const state = '_state' in parsed ? parsed._state : undefined;
 
   const fields: Record<string, unknown> = {};
   for (const [key, value] of Object.entries(parsed)) {

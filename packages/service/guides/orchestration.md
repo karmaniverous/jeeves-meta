@@ -10,7 +10,7 @@ The sequence runner, `runSequence()`, takes one queued meta and runs **every pha
 2. **Hold** — the meta is held in the service's sequence guard for the whole sequence, so `POST /synthesize` answers `alreadyQueued` for it and change detection skips it
 3. **Resolve** — the owed-phase rule (`resolvePhaseState`) names the phase the meta owes
 4. **Execute** — run that phase (`runArchitect`, `runBuilder` or `runCritic`) under its staging `.lock`
-5. **Persist** — lock-staged write of updated `_phaseState`, the phase output, and the phase's `_inputs` record (every spawned architect attempt and every build; see [Concepts](concepts.md#change-detection-records-_inputs)), merged onto `meta.json` as read at write time
+5. **Persist** — lock-staged write of updated `_phaseState`, the phase output, and the phase's `_inputs` record (every spawned architect attempt and every build; see [Concepts](concepts.md#change-detection-records)), merged onto `meta.json` as read at write time
 6. **Repeat** — re-read `meta.json` and the live config, and resolve again. The sequence stops when the meta owes nothing more, a phase fails, the builder declines, or a scheduled meta was set `_disabled` meanwhile. Each phase runs at most once per sequence, so a re-invalidation (for example `architectEvery` reached by this cycle) waits for a later tick
 7. **Complete the cycle** — a critic success that leaves every phase `fresh`, or a declined build, increments `_synthesisCount`; a critic success also archives a snapshot and prunes the archive
 8. **Baselines** — any change-detection baseline the meta lacked when the sequence started, computed from the meta as read then, is written last, unless a phase wrote that record itself

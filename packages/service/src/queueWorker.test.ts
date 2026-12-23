@@ -46,7 +46,7 @@ function worker() {
   });
 }
 
-const ran = (...errors: Array<string | undefined>) => ({
+const ran = (...errors: (string | undefined)[]) => ({
   outcome: 'ran',
   phases: errors.map((message) => ({
     phase: 'builder',

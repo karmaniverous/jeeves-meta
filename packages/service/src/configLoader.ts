@@ -87,7 +87,7 @@ export function resolveConfigPath(args: string[]): string {
     return args[configIdx + 1];
   }
 
-  const envPath = process.env['JEEVES_META_CONFIG'];
+  const envPath = process.env.JEEVES_META_CONFIG;
   if (envPath) return envPath;
 
   throw new Error(

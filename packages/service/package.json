@@ -21,18 +21,7 @@
   },
   "description": "Fastify HTTP service for the Jeeves Meta synthesis engine",
   "devDependencies": {
-    "@dotenvx/dotenvx": "^2.38.2",
-    "@rollup/plugin-commonjs": "^29.1.2",
-    "@rollup/plugin-json": "^6.2.0",
-    "@rollup/plugin-node-resolve": "^16.1.0",
-    "@rollup/plugin-typescript": "^12.4.0",
-    "@types/node": "^26.6.12",
-    "@vitest/coverage-v8": "^5.1.2",
-    "release-it": "^21.3.0",
-    "rollup": "^5.1.0",
-    "rollup-plugin-copy": "^3.5.0",
-    "tslib": "^2.9.1",
-    "vitest": "^5.1.2"
+    "rollup-plugin-copy": "^3.5.0"
   },
   "engines": {
     "node": ">=24.22.2"
@@ -55,62 +44,21 @@
   "publishConfig": {
     "access": "public"
   },
-  "release-it": {
-    "git": {
-      "changelog": "npx git-cliff --unreleased --strip header",
-      "commitMessage": "chore: release @karmaniverous/jeeves-meta v${version}",
-      "requireBranch": "main",
-      "tagName": "service/${version}"
-    },
-    "github": {
-      "release": true,
-      "releaseName": "${name.split('/').pop()}@${version}",
-      "releaseNotes": "npx git-cliff --tag service/${version} --unreleased --strip header"
-    },
-    "hooks": {
-      "after:bump": [
-        "npm install --package-lock-only --ignore-scripts",
-        "git -C ../.. add package-lock.json"
-      ],
-      "after:init": [
-        "npm run lint",
-        "npm run typecheck",
-        "npm run test",
-        "npm run build"
-      ],
-      "after:release": [
-        "git switch -c release/service/${version}",
-        "git push -u origin release/service/${version}",
-        "git switch ${branchName}"
-      ],
-      "before:init": [
-        "node ../../scripts/check-core-range.mjs",
-        "node ../../scripts/check-core-range.mjs --sibling ../sdk/package.json"
-      ],
-      "before:npm:release": [
-        "npx git-cliff --tag service/${version} -o CHANGELOG.md",
-        "git add -A"
-      ]
-    },
-    "npm": {
-      "publish": true
-    }
-  },
   "repository": {
     "directory": "packages/service",
     "type": "git",
     "url": "git+https://github.com/karmaniverous/jeeves-meta.git"
   },
   "scripts": {
-    "build": "rimraf dist && rollup --config rollup.config.ts --configPlugin \"@rollup/plugin-typescript={outputToFilesystem:true,paths:{}}\"",
-    "changelog": "git-cliff -o CHANGELOG.md",
-    "knip": "knip",
+    "build": "rimraf dist && rollup --config rollup.config.ts --configPlugin \"typescript={incremental:false,outputToFilesystem:false}\"",
+    "changelog": "repo-tools changelog",
     "lint": "eslint .",
     "lint:fix": "eslint --fix .",
-    "release": "dotenvx run -f .env.local -- release-it",
-    "release:pre": "dotenvx run -f .env.local -- release-it --no-git.requireBranch --github.preRelease --preRelease",
+    "release": "dotenvx run -f ../../.env.local -- release-it",
+    "release:pre": "dotenvx run -f ../../.env.local -- release-it --github.preRelease --preRelease --no-git.requireBranch",
     "test": "vitest run",
     "typecheck": "tsc",
+    "verify": "npm run lint && npm run typecheck && npm run test && npm run build --if-present",
     "wire:capture": "node scripts/capture-wire.ts",
     "wire:record": "vitest run --config vitest.wire-record.config.ts"
   },

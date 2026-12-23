@@ -13,6 +13,7 @@ Standing rules for any agent working in this repository.
 
 ## Commits
 
+- Lefthook runs on commit: it refuses a branch name outside the GitHub-flow policy (`feature/…`, `bugfix/…`, `chore/…`, `docs/…`, …, no dots) and adds the issue prefix from the branch name.
 - Every commit message starts with the branch's issue prefix (for example `[234] `) followed by a conventional-commit type: `[234] feat(service): ...`.
 - Breaking commits carry a `BREAKING CHANGE:` footer that points at the migration guide.
 - Commit and push immediately after every commit. Never force-push.
@@ -26,7 +27,7 @@ Standing rules for any agent working in this repository.
 
 ## Before Every Push
 
-- Run every gate at the root and in each touched package, with zero errors and zero warnings: `build`, `typecheck`, `lint`, `knip`, `test`, and `npx prettier --check .`.
+- Run `npm run verify` at the root, with zero errors and zero warnings (see [Shared gates](#shared-gates)).
 - Run `gh pr list --head <branch> --repo karmaniverous/jeeves-meta --json number,state`. Push only if the PR is `OPEN` or there is no PR yet.
 
 ## Docs
@@ -47,3 +48,15 @@ Standing rules for any agent working in this repository.
 
 - `packages/service/src/test/wire/wire-0.19.0.json` records what service 0.19.0 sends for every scenario in `src/test/wire/scenarios.ts`; `src/api/wireBaseline.test.ts` replays them. A changed reply must be listed in `src/test/wire/departures.ts`.
 - Re-record the baseline from the release itself with `npm run wire:capture` (in `packages/service`), never by hand.
+
+<!-- repo-tools: managed block start (do not edit) -->
+
+## Shared gates
+
+`npm run verify` is the one definition of green: run it before every push. It checks the synced files, formatting, lint, types and unused code, then tests and builds, and in a repository with workspaces runs each package's own `verify`. The scripts in `package.json` show exactly what it runs. Add this repository's own gates in `verify:repo`.
+
+Every gate passes with zero errors and zero warnings. Never weaken a gate to pass it: fix the code. CI runs the commands that the repository's CI workflow lists.
+
+Synced files are written by `npm run sync`. Edit only the lines outside a managed block; change shared content in `repo-tools` itself.
+
+<!-- repo-tools: managed block end -->

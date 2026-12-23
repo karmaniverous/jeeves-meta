@@ -20,9 +20,9 @@ import type { RouteDeps } from './index.js';
 import { projectUpdatedMeta } from './projectMeta.js';
 
 /** The user-settable keys `updateMeta` may set or remove. */
-const KEYS = Object.keys(updateBodySchema.shape) as Array<
-  keyof typeof updateBodySchema.shape
->;
+const KEYS = Object.keys(
+  updateBodySchema.shape,
+) as (keyof typeof updateBodySchema.shape)[];
 
 /**
  * The `updateMeta` handler.

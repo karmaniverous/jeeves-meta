@@ -40,7 +40,7 @@ afterAll(async () => {
 });
 
 /** Each 4.4.4 row's message, by wire scenario. */
-const MESSAGES: Array<[string, string, RegExp]> = [
+const MESSAGES: [string, string, RegExp][] = [
   [
     'metaDetail unknown meta',
     'META_NOT_FOUND',
@@ -186,7 +186,7 @@ describe('infinite staleness', () => {
     const res = await app.inject({ method: 'GET', url: '/queue' });
     await app.close();
     expect(res.statusCode).toBe(200);
-    const body = res.json<{ automatic: Array<Record<string, unknown>> }>();
+    const body = res.json<{ automatic: Record<string, unknown>[] }>();
     expect(body.automatic).toHaveLength(1);
     expect(body.automatic[0].effectiveStaleness).toBeNull();
   });

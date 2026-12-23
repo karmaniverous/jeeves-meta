@@ -165,8 +165,7 @@ export async function runBuilder(
         const raw = await readFile(err.outputPath, 'utf8');
         const partial = parseBuilderOutput(raw);
         if (
-          partial !== null &&
-          partial.state !== undefined &&
+          partial?.state !== undefined &&
           JSON.stringify(partial.state) !== JSON.stringify(currentMeta._state)
         ) {
           partialState = { _state: partial.state };

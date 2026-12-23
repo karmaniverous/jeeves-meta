@@ -61,12 +61,12 @@ export function createQueueHandlers(
 
     // Compute automatic layer: all metas with a pending owed phase,
     // ranked by scheduler priority (computed on read, not persisted)
-    let automatic: Array<{
+    let automatic: {
       path: string;
       owedPhase: PhaseName;
       priorityBand: number;
       effectiveStaleness: number | null;
-    }> = [];
+    }[] = [];
     try {
       const metaResult = await deps.cache.get(deps.config, deps.watcher);
       const candidates = buildPhaseCandidates(

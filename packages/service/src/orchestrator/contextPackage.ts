@@ -37,7 +37,7 @@ import { deltaSince, newToBuild } from './relatedDelta.js';
  */
 export function condenseScopeFiles(
   files: string[],
-  maxIndividual: number = 30,
+  maxIndividual = 30,
 ): string {
   if (files.length <= maxIndividual) return files.join('\n');
 

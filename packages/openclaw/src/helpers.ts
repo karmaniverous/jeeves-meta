@@ -38,15 +38,14 @@ export function getServiceUrl(api: PluginApi): string {
  * @returns The config root, or `undefined` when none is set.
  */
 export function resolveConfigRoot(api: PluginApi): string | undefined {
-  const own = api.pluginConfig?.['configRoot'];
+  const own = api.pluginConfig?.configRoot;
   if (typeof own === 'string' && own) return own;
 
-  return (
-    resolveOptionalPluginSetting(
-      api,
-      PLUGIN_ID,
-      'configRoot',
-      CONFIG_ROOT_ENV,
-    ) || undefined
+  const setting = resolveOptionalPluginSetting(
+    api,
+    PLUGIN_ID,
+    'configRoot',
+    CONFIG_ROOT_ENV,
   );
+  return setting === '' ? undefined : setting;
 }
