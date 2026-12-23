@@ -194,9 +194,7 @@ describe('MetaCache', () => {
       expect(mockListMetas).toHaveBeenCalledTimes(2);
 
       finish(r2);
-      await vi.waitFor(async () => {
-        expect(await cache.peek(config, watcher)).toBe(r2);
-      });
+      await expect.poll(() => cache.peek(config, watcher)).toBe(r2);
       expect(mockListMetas).toHaveBeenCalledTimes(2);
     });
 
@@ -209,9 +207,7 @@ describe('MetaCache', () => {
       vi.advanceTimersByTime(61_000);
 
       expect(await cache.peek(config, watcher)).toBe(r1);
-      await vi.waitFor(() => {
-        expect(mockListMetas).toHaveBeenCalledTimes(2);
-      });
+      await expect.poll(() => mockListMetas).toHaveBeenCalledTimes(2);
       expect(await cache.peek(config, watcher)).toBe(r1);
     });
   });

@@ -2,8 +2,9 @@
  * Tests for the workspace's jeeves dependencies (#256), run with
  * `node --test`. All four packages declare `@karmaniverous/jeeves` with one
  * caret range on its minor, the service takes a jeeves-watcher-sdk from
- * 0.5.0, the first that depends on jeeves 0.17, and the lockfile installs a
- * single jeeves copy (spec Decisions 223, 286).
+ * 0.5.0, the first that depends on jeeves 0.17, and the lockfile gives the
+ * four packages a single jeeves copy (spec Decisions 223, 279, 286). The
+ * watcher packages may nest their own: they can be a jeeves minor behind.
  */
 
 import assert from 'node:assert/strict';
@@ -15,6 +16,9 @@ import semver from 'semver';
 
 const JEEVES = '@karmaniverous/jeeves';
 const WATCHER_SDK = '@karmaniverous/jeeves-watcher-sdk';
+/** A jeeves copy nested under a jeeves-watcher package. */
+const WATCHER_COPY =
+  /node_modules\/@karmaniverous\/jeeves-watcher-(?:core|sdk)\/node_modules\/@karmaniverous\/jeeves$/u;
 const PACKAGES = ['core', 'sdk', 'service', 'openclaw'];
 
 /** Read a JSON file relative to the repository root. */
@@ -48,14 +52,15 @@ describe('jeeves dependencies', () => {
     );
   });
 
-  it('the lockfile installs one jeeves copy, inside the declared range', () => {
+  it('the lockfile gives all four packages one jeeves copy, inside the declared range', () => {
     const copies = Object.entries(lock.packages).filter(([key]) =>
       key.endsWith(`node_modules/${JEEVES}`),
     );
+    const shared = copies.filter(([key]) => !WATCHER_COPY.test(key));
     assert.deepEqual(
-      copies.map(([key]) => key),
+      shared.map(([key]) => key),
       [`node_modules/${JEEVES}`],
     );
-    assert.ok(semver.satisfies(copies[0][1].version, range));
+    assert.ok(semver.satisfies(shared[0][1].version, range));
   });
 });
