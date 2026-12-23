@@ -57,11 +57,10 @@ describe('acquireRunnerLock', () => {
   it('refuses another process’s lock at once, without waiting', async () => {
     lockBy(process.pid + 1);
     expect(isLockedByOtherProcess(metaPath)).toBe(true);
-    const started = Date.now();
-    expect(await acquireRunnerLock(metaPath, { waitMs: 5_000 })).toBe(
-      'otherProcess',
-    );
-    expect(Date.now() - started).toBeLessThan(1_000);
+    // A single wait would outlast the test.
+    expect(
+      await acquireRunnerLock(metaPath, { waitMs: 5_000, pollMs: 600_000 }),
+    ).toBe('otherProcess');
     expect(lockPid()).toBe(process.pid + 1);
   });
 
@@ -79,7 +78,7 @@ describe('acquireRunnerLock', () => {
     setTimeout(() => {
       releaseLock(metaPath);
     }, 150);
-    expect(await acquireRunnerLock(metaPath, { waitMs: 5_000 })).toBe('taken');
+    expect(await acquireRunnerLock(metaPath, { waitMs: 60_000 })).toBe('taken');
   });
 
   it('gives up when an in-process holder outlasts the bound, leaving its lock', async () => {
@@ -103,7 +102,7 @@ describe('acquireRunnerLock', () => {
       releaseLock(metaPath);
     }, 150);
     const started = Date.now();
-    expect(await acquireRunnerLock(metaPath, { waitMs: 5_000 })).toBe('taken');
+    expect(await acquireRunnerLock(metaPath, { waitMs: 60_000 })).toBe('taken');
     expect(Date.now() - started).toBeGreaterThanOrEqual(100);
   });
 

@@ -38,12 +38,12 @@ vi.mock('../runnerLock.js', async (importOriginal) => {
 let f: SequenceFixture;
 
 /** This process holds the lock; `then` runs, and the lock goes, later. */
-function holdInProcess(then: () => void = () => undefined, ms = 150): void {
+function holdInProcess(then: () => void = () => undefined): void {
   expect(acquireLock(f.metaPath)).toBe(true);
   setTimeout(() => {
     then();
     releaseLock(f.metaPath);
-  }, ms);
+  }, 150);
 }
 
 const owingCritic: MetaJson = {
@@ -58,6 +58,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  releaseLock(f.metaPath);
   f.cleanup();
 });
 
@@ -100,7 +101,8 @@ describe('waiting for a lock this service holds', () => {
 
   it('ends at an abort during the wait, running nothing', async () => {
     f.write(owingCritic);
-    holdInProcess(undefined, 2_000);
+    // Held until afterEach: only the abort can end the wait as aborted.
+    expect(acquireLock(f.metaPath)).toBe(true);
     // Aborted once the wait is under way, however long the checks before
     // it take (a fixed delay raced them on a slow host).
     const controller = new AbortController();
@@ -109,10 +111,7 @@ describe('waiting for a lock this service holds', () => {
         controller.abort();
       }, 50);
     };
-    const started = Date.now();
     const result = await f.run('scheduled', { signal: controller.signal });
-    // The abort ends the wait itself, long before the holder is done.
-    expect(Date.now() - started).toBeLessThan(1_000);
     expect(result.outcome).toBe('aborted');
     expect(f.spawn).not.toHaveBeenCalled();
     expect(f.stored()._error).toBeUndefined();
