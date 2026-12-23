@@ -6,4 +6,10 @@
  */
 import { createReleaseItConfig } from '@karmaniverous/repo-tools/release-it';
 
-export default createReleaseItConfig({ cwd: import.meta.dirname });
+export default createReleaseItConfig({
+  cwd: import.meta.dirname,
+  siblings: [
+    '@karmaniverous/jeeves-meta-core',
+    '@karmaniverous/jeeves-meta-sdk',
+  ],
+});
