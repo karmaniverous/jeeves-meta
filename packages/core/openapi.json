@@ -459,10 +459,10 @@
             "in": "query",
             "name": "pathPrefix",
             "schema": {
-              "description": "Only metas under this path.",
+              "description": "Only metas in this directory or below it: a full path, matched by whole folder names.",
               "type": "string"
             },
-            "description": "Only metas under this path."
+            "description": "Only metas in this directory or below it: a full path, matched by whole folder names."
           },
           {
             "in": "query",

@@ -13,6 +13,7 @@ import { join } from 'node:path';
 import type { FastifyInstance } from 'fastify';
 import { afterEach, describe, expect, it } from 'vitest';
 
+import { normalizePath } from '../normalizePath.js';
 import {
   createTestApp,
   createTestMeta,
@@ -67,9 +68,10 @@ describe('GET /metas — list with filters', () => {
     expect(body.metas).toHaveLength(1);
   });
 
-  it('pathPrefix filter works', async () => {
+  it('pathPrefix keeps only the metas in that directory', async () => {
     const ownerA = join(listRoot, 'alpha', 'projA');
-    const ownerB = join(listRoot, 'beta', 'projB');
+    // Has the prefix as text, but is another folder.
+    const ownerB = join(listRoot, 'alpha2', 'projB');
     const pathA = createTestMeta(ownerA, {
       _id: 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa',
       _generatedAt: '2026-03-01T00:00:00Z',
@@ -87,7 +89,7 @@ describe('GET /metas — list with filters', () => {
 
     const res = await app.inject({
       method: 'GET',
-      url: '/metas?pathPrefix=alpha',
+      url: `/metas?pathPrefix=${encodeURIComponent(join(listRoot, 'alpha'))}`,
     });
     const body = res.json<{
       summary: { total: number };
@@ -95,8 +97,16 @@ describe('GET /metas — list with filters', () => {
     }>();
 
     expect(body.summary.total).toBe(1);
-    expect(body.metas).toHaveLength(1);
-    expect(body.metas[0]?.path).toContain('alpha');
+    expect(body.metas.map((m) => m.path)).toEqual([
+      normalizePath(join(ownerA, '.meta')),
+    ]);
+
+    // Part of a path is not a directory.
+    const partial = await app.inject({
+      method: 'GET',
+      url: '/metas?pathPrefix=alpha',
+    });
+    expect(partial.json()).toMatchObject({ summary: { total: 0 }, metas: [] });
   });
 
   it('hasError filter works', async () => {

@@ -16,6 +16,7 @@ import { readArchiveFromDisk } from '../archive/readArchive.js';
 import { computeSummary } from '../discovery/computeSummary.js';
 import { getScopeFiles } from '../discovery/index.js';
 import { findNode, listMetas } from '../discovery/index.js';
+import { isUnderPath } from '../isUnderPath.js';
 import { normalizePath } from '../normalizePath.js';
 import { phaseStatus } from '../phaseState/index.js';
 import { computeStalenessScore } from '../scheduling/index.js';
@@ -46,7 +47,7 @@ export function createMetasHandlers(
       // Apply filters
       const { pathPrefix, staleHours } = query;
       if (pathPrefix) {
-        entries = entries.filter((e) => e.path.includes(pathPrefix));
+        entries = entries.filter((e) => isUnderPath(e.path, pathPrefix));
       }
       if (query.hasError !== undefined) {
         entries = entries.filter((e) => e.hasError === query.hasError);

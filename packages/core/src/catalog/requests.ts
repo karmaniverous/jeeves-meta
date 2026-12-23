@@ -18,8 +18,16 @@ const boolQueryParam = z
 
 /** `GET /metas` query. */
 export const metasQuerySchema = z.object({
-  /** Only metas whose path starts with this prefix. */
-  pathPrefix: z.string().optional().describe('Only metas under this path.'),
+  /**
+   * Only metas in this directory or below it: a full path, matched by whole
+   * folder names, so `/a/b` leaves out `/a/bc`.
+   */
+  pathPrefix: z
+    .string()
+    .optional()
+    .describe(
+      'Only metas in this directory or below it: a full path, matched by whole folder names.',
+    ),
   /** Only metas with (`true`) or without (`false`) an error. */
   hasError: boolQueryParam.optional().describe('Filter by error state.'),
   /** Only metas at least this many hours stale. */

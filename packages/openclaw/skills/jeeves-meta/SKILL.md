@@ -26,7 +26,7 @@ List all `.meta/` directories with summary stats and per-meta projection. Suppor
 
 **Parameters:**
 
-- `pathPrefix` (optional): Filter by path prefix (e.g. "github/")
+- `pathPrefix` (optional): Only metas in this directory or below it. Give the full path, as `meta_list` returns paths (e.g. `j:/domains/github`): folder names are matched whole, so `j:/domains/git` leaves out `j:/domains/github`, and part of a path (`github/`) matches nothing
 - `filter` (optional): Structured filter (`{ hasError: true }`, `{ staleHours: 24 }`, `{ disabled: true }`, `{ errorCode: "EMPTY_BRIEF_REJECTED" }`). `errorCode` matches `_error.code` exactly: `EMPTY_BRIEF_REJECTED` lists the metas rejected after repeated empty architect briefs, `EMPTY_BRIEF` those still retrying
 - `fields` (optional): Property projection array
 
@@ -323,7 +323,7 @@ When `reportTarget` (or, legacy, `reportChannel` alone) is set, the service send
 
 After setting `reportTarget`:
 
-1. Find the metas in the channel's archive: `meta_list` with `pathPrefix` set to the channel's archive directory (usually the directory whose name contains the channel ID). This lists the channel's own meta and any below it.
+1. Find the metas in the channel's archive: `meta_list` with `pathPrefix` set to the full path of the channel's archive directory (usually the directory whose name contains the channel ID). This lists the channel's own meta and any below it.
 2. Disable every meta it returns: `meta_update` with each path and `updates: { _disabled: true }`. `_disabled` applies to one meta, not to the metas below it. The scheduler then skips them; an explicit `meta_trigger` would still run one.
 3. If the channel directory itself has no meta, create one and disable it at once: `meta_seed` with the channel's archive directory, then step 2. A directory with its own meta, even a disabled one, is left out of every parent meta's scope; without one, a parent meta (for example one over all channels) still synthesizes the channel's messages.
 4. Make sure no `autoSeed` rule's `match` seeds directories inside the channel's archive (narrow the glob if one does). Auto-seed skips a directory that already has a `.meta/`, but a rule that matches subdirectories (per-month folders, say) keeps seeding new metas there, and they start enabled.
