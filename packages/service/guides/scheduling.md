@@ -66,19 +66,18 @@ At the hourly default, a quiet instance checks for work at least every 4 hours.
 The synthesis queue has three layers:
 
 1. **Current** — the running sequence: its meta, its running phase, or between phases the phase owed next, and the running phase's start (path + phase + startedAt)
-2. **Overrides** — explicitly triggered entries (via HTTP/tools), processed with highest priority
-3. **Automatic** — scheduler-computed candidates, processed after overrides
+2. **Pending** — metas waiting to run, explicitly triggered (via HTTP/tools) or picked by a scheduler tick, processed in the order they were queued
+3. **Automatic** — scheduler-computed candidates, listed on read; a tick queues one when nothing is running or pending
 
 Key behaviors:
 
 - Single-threaded: one sequence runs at a time, one phase at a time
-- Override entries are processed before automatic candidates
+- Pending entries are processed before automatic candidates
 - Duplicate paths are rejected, including a path whose sequence is running (it answers `alreadyQueued`)
-- `POST /queue/clear` removes only override entries
+- `POST /queue/clear` removes every pending entry, whether triggered or scheduled; the running sequence goes on
 - Errors are logged but don't block subsequent items
 - A meta the scheduler picked that owes no phase when it runs is logged at `warn` (`Picked meta owes no phase; skipped next tick`) and left out of the next tick's selection. Selection and execution resolve the owed phase by the same rule, so this signals a bug. A manual trigger that owes nothing is logged at `info`
-- Legacy `pending` and `state` fields remain for backward compatibility
 
 ## Service Stats
 
-`GET /status` reports `stats` for the running process: `totalSyntheses` counts completed cycles (a critic success, or a declined build), not executed phases; `lastCycleDurationMs` and `lastCycleAt` describe the last sequence that completed a cycle; `totalErrors` counts failed phases and `totalTokens` the tokens of every phase. `serviceState` reads `synthesizing` for the whole of a sequence.
+`GET /status` reports `stats` for the running process: `totalSyntheses` counts completed cycles (a critic success, or a declined build), not executed phases; `lastCycleDurationMs` and `lastCycleAt` describe the last sequence that completed a cycle; `totalErrors` counts failed phases and `totalTokens` the tokens of every phase that succeeded and reported them. `serviceState` reads `synthesizing` for the whole of a sequence.

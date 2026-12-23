@@ -132,7 +132,7 @@ Queue management: list pending items, clear the queue, or abort current synthesi
 **Parameters:**
 
 - `action` (string, required) — one of `list`, `clear`, `abort`
-  - `list` — show current queue state (current with phase, overrides, automatic candidates, pending items)
+  - `list` — show current queue state (current with phase, pending entries, automatic candidates)
   - `clear` — remove all pending queue entries
   - `abort` — stop the running sequence: a running phase is recorded failed (`ABORT`) and retried later; between phases nothing is marked failed and `phase` names the phase that would have run next
 
