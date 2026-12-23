@@ -131,6 +131,7 @@ The tooling and its configs come from [`@karmaniverous/repo-tools`](https://gith
 - **[CLI Reference](packages/service/guides/cli.md)** — all CLI commands with usage
 - **[Migrating to 0.20](packages/service/guides/migrating-to-0.20.md)** — error codes, request validation, Node.js 24.22.2
 - **[Migrating to 0.21](packages/service/guides/migrating-to-0.21.md)** — change detection, `defaultSteer`, archives from disk and the watcher clean-up, what to review
+- **[Migrating to 0.24](packages/service/guides/migrating-to-0.24.md)** — `pathPrefix` takes a full directory path
 - **[Plugin Guides](packages/openclaw/guides/index.md)** — setup, tools reference, virtual rules
 
 ## License

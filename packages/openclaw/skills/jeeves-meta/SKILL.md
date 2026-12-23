@@ -26,7 +26,7 @@ List all `.meta/` directories with summary stats and per-meta projection. Suppor
 
 **Parameters:**
 
-- `pathPrefix` (optional): Only metas in this directory or below it. Give the full path, as `meta_list` returns paths (e.g. `j:/domains/github`): folder names are matched whole, so `j:/domains/git` leaves out `j:/domains/github`, and part of a path (`github/`) matches nothing
+- `pathPrefix` (optional): Only metas in this directory or below it. Give the full path, as `meta_list` returns paths (e.g. `j:/domains/github`): case matters, the drive letter's too, folder names are matched whole, so `j:/domains/git` leaves out `j:/domains/github`, and part of a path (`github/`) matches nothing
 - `filter` (optional): Structured filter (`{ hasError: true }`, `{ staleHours: 24 }`, `{ disabled: true }`, `{ errorCode: "EMPTY_BRIEF_REJECTED" }`). `errorCode` matches `_error.code` exactly: `EMPTY_BRIEF_REJECTED` lists the metas rejected after repeated empty architect briefs, `EMPTY_BRIEF` those still retrying
 - `fields` (optional): Property projection array
 

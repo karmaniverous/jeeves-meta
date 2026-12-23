@@ -19,14 +19,14 @@ const boolQueryParam = z
 /** `GET /metas` query. */
 export const metasQuerySchema = z.object({
   /**
-   * Only metas in this directory or below it: a full path, matched by whole
-   * folder names, so `/a/b` leaves out `/a/bc`.
+   * Only metas in this directory or below it: a full, case-sensitive path,
+   * matched by whole folder names, so `/a/b` leaves out `/a/bc`.
    */
   pathPrefix: z
     .string()
     .optional()
     .describe(
-      'Only metas in this directory or below it: a full path, matched by whole folder names.',
+      'Only metas in this directory or below it: a full, case-sensitive path, matched by whole folder names.',
     ),
   /** Only metas with (`true`) or without (`false`) an error. */
   hasError: boolQueryParam.optional().describe('Filter by error state.'),

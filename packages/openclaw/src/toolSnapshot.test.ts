@@ -93,7 +93,7 @@ function metaListNow(old: ToolShape): ToolShape {
   );
   filter.properties.errorCode = { type: 'string' };
   parameters.properties.pathPrefix.description =
-    'Only metas in this directory or below it. Give the full path (e.g. "j:/domains/github"); part of a path matches nothing.';
+    'Only metas in this directory or below it. Give the full path (e.g. "j:/domains/github"; case matters); part of a path matches nothing.';
   return { ...old, parameters };
 }
 

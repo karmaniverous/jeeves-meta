@@ -44,7 +44,7 @@ List metas with summary stats and per-meta projection.
 
 **Parameters:**
 
-- `pathPrefix` (string, optional) — only metas in this directory or below it. Give the full path, as `meta_list` returns paths (e.g. `j:/domains/github`): folder names are matched whole, so `j:/domains/git` leaves out `j:/domains/github`, and part of a path (`github/`) matches nothing
+- `pathPrefix` (string, optional) — only metas in this directory or below it. Give the full path, as `meta_list` returns paths (e.g. `j:/domains/github`): case matters, the drive letter's too, folder names are matched whole, so `j:/domains/git` leaves out `j:/domains/github`, and part of a path (`github/`) matches nothing
 - `filter` (object, optional) — structured filter: `hasError`, `staleHours`, `neverSynthesized`, `locked`, `disabled`, `errorCode` (an exact `_error.code`: `EMPTY_BRIEF_REJECTED` for rejected metas, `EMPTY_BRIEF` for those still retrying)
 - `fields` (string[], optional) — fields to include per meta
 
