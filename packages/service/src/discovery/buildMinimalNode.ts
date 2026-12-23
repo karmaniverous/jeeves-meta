@@ -12,6 +12,7 @@ import { posix } from 'node:path';
 
 import { escapeGlob } from '../escapeGlob.js';
 import type { WatcherClient } from '../interfaces/index.js';
+import { isUnderPath } from '../isUnderPath.js';
 import { normalizePath } from '../normalizePath.js';
 import type { MetaNode } from './types.js';
 
@@ -49,10 +50,8 @@ export async function buildMinimalNode(
 
   const directChildren: { metaPath: string; ownerPath: string }[] = [];
   for (const c of candidates) {
-    const nestedUnderExisting = directChildren.some(
-      (d) =>
-        c.ownerPath === d.ownerPath ||
-        c.ownerPath.startsWith(d.ownerPath + '/'),
+    const nestedUnderExisting = directChildren.some((d) =>
+      isUnderPath(c.ownerPath, d.ownerPath),
     );
     if (!nestedUnderExisting) directChildren.push(c);
   }
