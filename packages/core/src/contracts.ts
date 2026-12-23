@@ -13,7 +13,7 @@ import type { PhaseName, PhaseStatus } from './phases.js';
 export interface MetaListSummary {
   /** Metas that pass the filters; the counts below are of these. */
   total: number;
-  /** Metas last synthesized a second or more ago, or never. */
+  /** Metas whose `_generatedAt` is a second or more old, or missing. */
   stale: number;
   /** Metas with an `_error`: their last run failed. */
   errors: number;
@@ -37,17 +37,18 @@ export interface MetaListSummary {
    * `null` when no meta passes the filters.
    */
   stalestPath: string | null;
-  /** `.meta/` path of the latest synthesized meta; `null` when there is none. */
+  /** `.meta/` path of the meta with the latest `_generatedAt`, or `null`. */
   lastSynthesizedPath: string | null;
-  /** When that meta was synthesized (ISO 8601). */
+  /** That `_generatedAt` (ISO 8601). */
   lastSynthesizedAt: string | null;
 }
 
 /** Per-meta item in the GET /metas response (projected). */
 export interface MetasItem {
   /**
-   * Seconds since the last synthesis. A meta never synthesized reads as 365
-   * days (31536000): tell it by a `null` `lastSynthesized`.
+   * Seconds since `_generatedAt`: the last synthesis, or the last check that
+   * found nothing to do. A meta never synthesized reads as 365 days
+   * (31536000): tell it by a `null` `lastSynthesized`.
    */
   stalenessSeconds: number | null;
   [key: string]: unknown;
@@ -104,7 +105,7 @@ export interface NextPhaseCandidate {
   /** The scheduler's rank: 1 critic (first), 2 builder, 3 architect. */
   band: number;
   /**
-   * Seconds since the last synthesis (365 days for never), weighted by depth
+   * Seconds since `_generatedAt` (365 days if missing), weighted by depth
    * and emphasis; `null` if too large for a number.
    */
   staleness: number | null;

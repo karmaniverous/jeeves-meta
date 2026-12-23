@@ -107,9 +107,9 @@ const metaHealthDetailSchema = z.object({
     }),
   }),
   /**
-   * How many metas have each status, by phase. All zero until the metas have
-   * first been listed; after that, the last list counts, even while the
-   * watcher is unreachable.
+   * How many metas have each status, by phase. All zero while the service
+   * starts and until the metas have first been listed; after that, the last
+   * list counts, even while the watcher is unreachable.
    */
   phaseStateSummary: phaseStateSummarySchema,
   /** The phase the scheduler would run next, if any. */
@@ -128,7 +128,7 @@ const metaHealthDetailSchema = z.object({
       staleness: z.number().nullable(),
     })
     .nullable(),
-  /** Corpus counts, from the same list; `null` until there is one. */
+  /** Corpus counts; `null` while starting and until the metas are listed. */
   metaCounts: z
     .object({
       /** Every meta. */

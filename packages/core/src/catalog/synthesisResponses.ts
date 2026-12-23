@@ -142,7 +142,10 @@ const previewDetailSchema = z.object({
     crossRefContentChanged: z.boolean(),
     /** An own scope file changed since the last build or attempt. */
     scopeEdited: z.boolean(),
-    /** A child's `_content` changed, since the same point. */
+    /**
+     * A child's `_content` changed since the last build or, for a rejected
+     * meta, the last attempt.
+     */
     childContentChanged: z.boolean(),
   }),
   /**
