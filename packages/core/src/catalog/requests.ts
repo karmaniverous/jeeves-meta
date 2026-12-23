@@ -96,7 +96,7 @@ export const seedBodySchema = z.object({
 
 /** `POST /synthesize` body. */
 export const synthesizeBodySchema = z.object({
-  /** Owner or `.meta/` path to synthesize; omitted: the stalest meta. */
+  /** Owner or `.meta/` path; omitted: the meta the scheduler would pick. */
   path: z.string().optional(),
 });
 
@@ -108,7 +108,7 @@ export const unlockBodySchema = z.object({
 
 /** `GET /preview` query. */
 export const previewQuerySchema = z.object({
-  /** Owner or `.meta/` path to preview; omitted: the stalest meta. */
+  /** Owner or `.meta/` path; omitted: the meta the scheduler would pick. */
   path: z
     .string()
     .optional()

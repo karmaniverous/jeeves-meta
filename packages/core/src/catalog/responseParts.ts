@@ -23,12 +23,16 @@ export const tokensSchema = z.object({
 
 /** How stale one meta is. */
 export const stalenessSchema = z.object({
-  /** Whole seconds since the last synthesis; `null` when never synthesized. */
+  /**
+   * Whole seconds since `_generatedAt`: the last synthesis, or the last check
+   * that found nothing to do. `null` when neither has happened.
+   */
   seconds: z.number().nullable(),
   /**
-   * The same weighted by depth and emphasis, as a share of 30 days: 0 to 1,
-   * two decimals. 1 also when never synthesized. For display; the scheduler
-   * ranks by its own effective staleness.
+   * The same weighted by `_depth` (0 if unset, whatever its place in the
+   * tree) and emphasis, as a share of 30 days: 0 to 1, two decimals. 1 also
+   * when `seconds` is `null`. For display; the scheduler ranks by its own
+   * effective staleness.
    */
   score: z.number(),
 });

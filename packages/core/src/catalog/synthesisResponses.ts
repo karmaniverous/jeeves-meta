@@ -37,13 +37,16 @@ export const synthesizeResponseSchema = z.union([
     path: z.string(),
     /** It owes no phase. */
     owedPhase: z.null(),
-    /** It is not in the queue. */
+    /** A fixed value: no place in the queue was given. */
     queuePosition: z.literal(-1),
-    /** It was not in the queue. */
+    /** A fixed value: whether an earlier request still waits isn't checked. */
     alreadyQueued: z.literal(false),
   }),
   z.object({
-    /** No path was given, and no meta owes a phase. */
+    /**
+     * No path was given, and there is nothing for the scheduler to pick:
+     * disabled and locked metas may still owe a phase.
+     */
     status: z.literal('skipped'),
     /** The same, for a person to read. */
     message: z.string(),
@@ -55,9 +58,9 @@ export const abortResponseSchema = z.union([
   z.object({
     /** The running synthesis was told to stop. */
     status: z.literal('aborted'),
-    /** The path of the meta it was running on. */
+    /** The owner path of the meta it was running on, not the `.meta/` path. */
     path: z.string(),
-    /** The phase it was in or, between phases, the one due next. */
+    /** The phase it was in or, if none was running, the one due next. */
     phase: z.enum(phaseNames),
   }),
   z.object({
@@ -70,7 +73,7 @@ export const abortResponseSchema = z.union([
 const previewDetailSchema = z.object({
   /** The `.meta/` path. */
   path: z.string(),
-  /** Time since its last synthesis. */
+  /** Time since its last synthesis or check. */
   staleness: stalenessSchema,
   /** Whether the architect runs, so that the builder gets a new brief. */
   architectWillRun: z.boolean(),
@@ -111,7 +114,8 @@ const previewDetailSchema = z.object({
   owedPhase: owedPhase(),
   /**
    * The scheduler's rank for the owed phase: 1 critic (first), 2 builder,
-   * 3 architect. `null` when the meta owes nothing.
+   * 3 architect. `null` when all phases are fresh; 3 for a meta rejected for
+   * empty briefs, though it owes nothing.
    */
   priorityBand: z.number().nullable(),
   /** Each phase's status once the changes found here count. Not stored. */
@@ -131,11 +135,14 @@ const previewDetailSchema = z.object({
     criticChanged: z.boolean(),
     /** `_crossRefs` differs from what the architect last ran with. */
     crossRefsDeclChanged: z.boolean(),
-    /** A cross-referenced meta's `_content` changed since the last build. */
+    /**
+     * A cross-referenced meta's `_content` changed since the last build or,
+     * for a rejected meta, the last attempt.
+     */
     crossRefContentChanged: z.boolean(),
     /** An own scope file changed since the last build or attempt. */
     scopeEdited: z.boolean(),
-    /** A child's `_content` changed since the last build. */
+    /** A child's `_content` changed, since the same point. */
     childContentChanged: z.boolean(),
   }),
   /**
@@ -146,11 +153,11 @@ const previewDetailSchema = z.object({
   architectInvalidators: z.array(z.string()),
 });
 
-/** `GET /preview` responses: the detail, or `{ message }` if nothing is stale. */
+/** `GET /preview` responses: the detail, or `{ message }` if none would run. */
 export const previewResponseSchema = z.union([
   previewDetailSchema,
   z.object({
-    /** Says that no meta owes a phase. Sent only when no path was given. */
+    /** The scheduler has nothing to pick. Sent only when no path was given. */
     message: z.string(),
   }),
 ]);
@@ -160,18 +167,21 @@ export const queueResponseSchema = z.object({
   /** The running synthesis; `null` when there is none. */
   current: z
     .object({
-      /** The path of the meta it runs on. */
+      /** The owner path of the meta it runs on, not the `.meta/` path. */
       path: z.string(),
-      /** The running phase or, between phases, the one due next. */
+      /** The running phase or, if none is running, the one due next. */
       phase: z.enum(phaseNames),
-      /** When the latest phase to run started (ISO 8601). */
+      /**
+       * When its latest phase started or, before the first one, when the
+       * synthesis itself did (ISO 8601).
+       */
       startedAt: z.string(),
     })
     .nullable(),
   /** Metas waiting to run, next first, however they were queued. */
   pending: z.array(
     z.object({
-      /** The path of the meta. */
+      /** The meta's path as it was queued, normally the `.meta/` path. */
       path: z.string(),
       /** The phase it runs first; `null` if none, or it can't be read. */
       owedPhase: owedPhase(),
@@ -180,8 +190,9 @@ export const queueResponseSchema = z.object({
     }),
   ),
   /**
-   * Every meta the scheduler could pick, best first, whether queued or not.
-   * Empty when the metas can't be listed.
+   * Every enabled, unlocked meta that owes a phase as stored, best first,
+   * whether queued or not. Empty when the metas can't be listed. A fresh meta
+   * whose inputs changed joins once the scheduler has scanned it.
    */
   automatic: z.array(
     z.object({
@@ -192,7 +203,7 @@ export const queueResponseSchema = z.object({
       /** 1 critic (first), 2 builder, 3 architect. */
       priorityBand: z.number(),
       /**
-       * Seconds since the last synthesis (365 days for never), weighted by
+       * Seconds since `_generatedAt` (365 days if missing), weighted by
        * depth and emphasis; `null` if too large for a number.
        */
       effectiveStaleness: z.number().nullable(),

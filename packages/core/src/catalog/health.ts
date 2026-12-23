@@ -36,7 +36,7 @@ const metaHealthDetailSchema = z.object({
     'waiting',
     'stopping',
   ]),
-  /** Path of the meta being synthesized, if any. */
+  /** Owner path of the meta being synthesized, if any. */
   currentTarget: z.string().nullable(),
   /** Metas waiting to run, however they were queued. */
   queue: z.object({
@@ -45,7 +45,7 @@ const metaHealthDetailSchema = z.object({
     /** The waiting metas, next first. */
     items: z.array(
       z.object({
-        /** The path of the meta. */
+        /** The meta's path as it was queued, normally the `.meta/` path. */
         path: z.string(),
         /** When it was queued (ISO 8601). */
         enqueuedAt: z.string(),
@@ -56,7 +56,7 @@ const metaHealthDetailSchema = z.object({
   stats: z.object({
     /** Completed cycles: the critic succeeded, or the builder declined. */
     totalSyntheses: z.number(),
-    /** Tokens of every phase that ran. */
+    /** Tokens of every phase that succeeded and reported them. */
     totalTokens: z.number(),
     /** Phases that failed, and runs that stopped on an unexpected error. */
     totalErrors: z.number(),
@@ -107,8 +107,9 @@ const metaHealthDetailSchema = z.object({
     }),
   }),
   /**
-   * How many metas have each status, by phase; all zero while starting or
-   * when the watcher is unreachable.
+   * How many metas have each status, by phase. All zero until the metas have
+   * first been listed; after that, the last list counts, even while the
+   * watcher is unreachable.
    */
   phaseStateSummary: phaseStateSummarySchema,
   /** The phase the scheduler would run next, if any. */
@@ -121,13 +122,13 @@ const metaHealthDetailSchema = z.object({
       /** The scheduler's rank: 1 critic (first), 2 builder, 3 architect. */
       band: z.number(),
       /**
-       * Seconds since the last synthesis (365 days for never), weighted by
+       * Seconds since `_generatedAt` (365 days if missing), weighted by
        * depth and emphasis; `null` if too large for a number.
        */
       staleness: z.number().nullable(),
     })
     .nullable(),
-  /** Corpus counts; `null` while starting or when the watcher is unreachable. */
+  /** Corpus counts, from the same list; `null` until there is one. */
   metaCounts: z
     .object({
       /** Every meta. */
@@ -138,7 +139,7 @@ const metaHealthDetailSchema = z.object({
       disabled: z.number(),
       /** Metas with no `_generatedAt`. */
       neverSynthesized: z.number(),
-      /** Metas last synthesized a second or more ago, or never. */
+      /** Metas whose `_generatedAt` is a second or more old, or missing. */
       stale: z.number(),
       /** Metas with an `_error`: their last run failed. */
       errors: z.number(),

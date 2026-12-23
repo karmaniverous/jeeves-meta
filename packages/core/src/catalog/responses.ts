@@ -22,7 +22,7 @@ import {
 export const metaListSummarySchema = z.object({
   /** Metas that pass the filters; the counts below are of these. */
   total: z.number(),
-  /** Metas last synthesized a second or more ago, or never. */
+  /** Metas whose `_generatedAt` is a second or more old, or missing. */
   stale: z.number(),
   /** Metas with an `_error`: their last run failed. */
   errors: z.number(),
@@ -39,9 +39,9 @@ export const metaListSummarySchema = z.object({
    * `null` when no meta passes the filters.
    */
   stalestPath: z.string().nullable(),
-  /** `.meta/` path of the latest synthesized meta; `null` when there is none. */
+  /** `.meta/` path of the meta with the latest `_generatedAt`, or `null`. */
   lastSynthesizedPath: z.string().nullable(),
-  /** When that meta was synthesized (ISO 8601). */
+  /** That `_generatedAt` (ISO 8601). */
   lastSynthesizedAt: z.string().nullable(),
 });
 
@@ -49,16 +49,19 @@ export const metaListSummarySchema = z.object({
 export const metasItemSchema = z.looseObject({
   /** The `.meta/` path. */
   path: z.string().optional(),
-  /** `_depth` if set, else the depth in the ownership tree: 0 for a leaf. */
+  /** `_depth` if set, else the depth in the ownership tree: 0 for a root. */
   depth: z.number().optional(),
   /** `_emphasis`: how strongly depth counts in scheduling. Default 1. */
   emphasis: z.number().optional(),
   /**
-   * Seconds since the last synthesis. A meta never synthesized reads as 365
+   * Seconds since `lastSynthesized`. A meta never synthesized reads as 365
    * days (31536000): tell it by a `null` `lastSynthesized`.
    */
   stalenessSeconds: z.number().nullable().optional(),
-  /** When it was last synthesized (ISO 8601); `null` for never. */
+  /**
+   * `_generatedAt` (ISO 8601): when it was last synthesized, or last checked
+   * and found to need nothing. `null` when neither has happened.
+   */
   lastSynthesized: z.string().nullable().optional(),
   /** Whether its last run failed (it has an `_error`). */
   hasError: z.boolean().optional(),
@@ -68,11 +71,11 @@ export const metasItemSchema = z.looseObject({
   locked: z.boolean().optional(),
   /** Whether the scheduler skips it (`_disabled`). */
   disabled: z.boolean().optional(),
-  /** Tokens of the last architect run that reported them, or `null`. */
+  /** Tokens of the last successful architect run to report them, or `null`. */
   architectTokens: z.number().nullable().optional(),
-  /** Tokens of the last builder run that reported them, or `null`. */
+  /** Tokens of the last successful builder run to report them, or `null`. */
   builderTokens: z.number().nullable().optional(),
-  /** Tokens of the last critic run that reported them, or `null`. */
+  /** Tokens of the last successful critic run to report them, or `null`. */
   criticTokens: z.number().nullable().optional(),
   /** Each phase's status as stored, before failed phases are retried. */
   phaseState: phaseStateSchema.optional(),
@@ -127,9 +130,12 @@ export const metaDetailResponseSchema = z.object({
     /** All files under the owner path, those of child metas included. */
     totalFiles: z.number(),
   }),
-  /** Time since its last synthesis. */
+  /** Time since its last synthesis or check. */
   staleness: stalenessSchema,
-  /** Each phase's status as stored, before failed phases are retried. */
+  /**
+   * Each phase's status as stored, before failed phases are retried. `null`,
+   * as is `owedPhase`, when the metas' listing couldn't read this one.
+   */
   phaseState: phaseStateSchema.nullable(),
   /**
    * The phase that would run next; `null` when all are fresh, or the meta
@@ -138,7 +144,7 @@ export const metaDetailResponseSchema = z.object({
   owedPhase: owedPhase(),
   /** Present when the meta declares cross-references. */
   crossRefs: z.array(crossRefStatusSchema).optional(),
-  /** Present when `includeArchive` is set: projected archive snapshots. */
+  /** Projected archive snapshots, if `includeArchive` asks for any. */
   archive: z.array(metaContentSchema).optional(),
 });
 
