@@ -31,11 +31,17 @@ export function route<
   const K extends EntryKind,
 >(name: N, method: M, path: P, kind: K) {
   return {
+    /** Entry name, also the SDK method and OpenAPI `operationId`. */
     name,
+    /** HTTP method. */
     method,
+    /** Route path. */
     path,
+    /** What the endpoint does. */
     description: ENDPOINT_DESCRIPTIONS[name],
+    /** Open to every caller (Decision 192). */
     auth: 'none',
+    /** What it does to service state (Decision 208). */
     kind,
   } as const;
 }

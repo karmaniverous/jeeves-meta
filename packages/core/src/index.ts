@@ -24,20 +24,22 @@ export {
   updateBodySchema,
 } from './catalog/requests.js';
 export {
-  abortResponseSchema,
   configApplyResponseSchema,
   metaDetailResponseSchema,
   metaListSummarySchema,
   metasItemSchema,
   metasResponseSchema,
-  previewResponseSchema,
-  queueClearResponseSchema,
-  queueResponseSchema,
   seedResponseSchema,
-  synthesizeResponseSchema,
   unlockResponseSchema,
   updateMetaResponseSchema,
 } from './catalog/responses.js';
+export {
+  abortResponseSchema,
+  previewResponseSchema,
+  queueClearResponseSchema,
+  queueResponseSchema,
+  synthesizeResponseSchema,
+} from './catalog/synthesisResponses.js';
 export { META_COMPONENT } from './constants.js';
 export type {
   DepHealth,
