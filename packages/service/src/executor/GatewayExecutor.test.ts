@@ -15,8 +15,8 @@ import { join } from 'node:path';
 import { sleepAsync } from '@karmaniverous/jeeves';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-// Mock sleepAsync to resolve with a minimal macrotask yield (the real 3s
-// initial sleep would exceed vitest's default 5s timeout). Using setTimeout(r, 0)
+// Mock sleepAsync to resolve with a minimal macrotask yield (the real sleeps,
+// 3 s for the first, would make every test slow). Using setTimeout(r, 0)
 // instead of Promise.resolve() so the event loop yields for abort signals
 // and Date.now mock updates.
 vi.mock('@karmaniverous/jeeves', () => ({

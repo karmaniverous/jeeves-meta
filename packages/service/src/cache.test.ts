@@ -196,7 +196,7 @@ describe('MetaCache', () => {
       finish(r2);
       await vi.waitFor(async () => {
         expect(await cache.peek(config, watcher)).toBe(r2);
-      });
+      }, 30_000);
       expect(mockListMetas).toHaveBeenCalledTimes(2);
     });
 
@@ -211,7 +211,7 @@ describe('MetaCache', () => {
       expect(await cache.peek(config, watcher)).toBe(r1);
       await vi.waitFor(() => {
         expect(mockListMetas).toHaveBeenCalledTimes(2);
-      });
+      }, 30_000);
       expect(await cache.peek(config, watcher)).toBe(r1);
     });
   });

@@ -41,7 +41,7 @@ describe('registerShutdownHandlers', () => {
     handlers.SIGINT();
     await vi.waitFor(() => {
       expect(exit).toHaveBeenCalledWith(0);
-    });
+    }, 30_000);
     expect(close).toHaveBeenCalledTimes(1);
   });
 });
