@@ -1,6 +1,6 @@
 /**
- * JSON-safe numbers: `Infinity` and `NaN` (a never-synthesized meta's
- * staleness) become `null`, which is what `JSON.stringify` sent for them
+ * JSON-safe numbers: `Infinity` and `NaN` (an effective staleness too large
+ * for a number) become `null`, which is what `JSON.stringify` sent for them
  * before responses were validated. Pure.
  *
  * @module finiteOrNull

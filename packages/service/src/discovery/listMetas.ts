@@ -25,13 +25,13 @@ import type { MetaNode, OwnershipTree } from './types.js';
 export interface MetaEntry {
   /** Normalized .meta/ directory path. */
   path: string;
-  /** Tree depth (0 = leaf, higher = more abstract). */
+  /** `_depth` if set, else the tree depth (0 = root, higher = deeper). */
   depth: number;
   /** Scheduling emphasis multiplier. */
   emphasis: number;
-  /** Seconds since last synthesis, or Infinity if never synthesized. */
+  /** Seconds since `lastSynthesized`, or 365 days if it is null. */
   stalenessSeconds: number;
-  /** ISO timestamp of last synthesis, or null. */
+  /** `_generatedAt`: the last synthesis or check that found nothing to do. */
   lastSynthesized: string | null;
   /** Whether the last synthesis had an error. */
   hasError: boolean;
@@ -39,11 +39,11 @@ export interface MetaEntry {
   locked: boolean;
   /** Whether this meta is disabled (skipped during staleness scheduling). */
   disabled: boolean;
-  /** Cumulative architect tokens, or null if never run. */
+  /** Tokens of the last successful architect run that reported them, or null. */
   architectTokens: number | null;
-  /** Cumulative builder tokens, or null if never run. */
+  /** Tokens of the last successful builder run that reported them, or null. */
   builderTokens: number | null;
-  /** Cumulative critic tokens, or null if never run. */
+  /** Tokens of the last successful critic run that reported them, or null. */
   criticTokens: number | null;
   /** Number of direct children in the ownership tree. */
   children: number;

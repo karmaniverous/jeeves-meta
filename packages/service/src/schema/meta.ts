@@ -47,7 +47,10 @@ export const metaJsonSchema = z
     /** Critic system prompt used this turn. Defaults from config. */
     _critic: z.string().optional(),
 
-    /** Timestamp of last synthesis. ISO 8601. */
+    /**
+     * Time of the last synthesis, or of the last check that found nothing to
+     * do. ISO 8601.
+     */
     _generatedAt: z.iso.datetime().optional(),
 
     /** Narrative synthesis output. Rendered by watcher for embedding. */
@@ -91,13 +94,13 @@ export const metaJsonSchema = z
      */
     _emphasis: z.number().min(0).optional(),
 
-    /** Token count from last architect subprocess call. */
+    /** Tokens of the last successful architect run to report them. */
     _architectTokens: z.number().int().optional(),
 
-    /** Token count from last builder subprocess call. */
+    /** Tokens of the last successful builder run to report them. */
     _builderTokens: z.number().int().optional(),
 
-    /** Token count from last critic subprocess call. */
+    /** Tokens of the last successful critic run to report them. */
     _criticTokens: z.number().int().optional(),
 
     /** Exponential moving average of architect token usage (decay 0.3). */

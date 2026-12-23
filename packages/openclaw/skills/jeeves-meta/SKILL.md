@@ -93,13 +93,13 @@ Update user-settable reserved properties on a meta entity. Use this to toggle `_
 
 ### meta_queue
 
-Queue management: list pending items, clear the queue, or abort current synthesis. The queue has three layers: `current` (the running sequence's phase: the one running, or between phases the one owed next), `overrides` (explicitly triggered entries), and `automatic` (scheduler- computed candidates). The `pending` and `state` fields provide legacy compatibility.
+Queue management: list pending items, clear the queue, or abort current synthesis. The queue has three layers: `current` (the running sequence's phase: the one running, or between phases the one owed next), `pending` (entries waiting to run, explicitly triggered or scheduled), and `automatic` (scheduler-computed candidates).
 
 **Parameters:**
 
 - `action` (required): One of `list`, `clear`, `abort`.
-  - `list`: Show current queue state (current with phase, overrides, automatic candidates, pending items).
-  - `clear`: Remove all override queue entries.
+  - `list`: Show current queue state (current with phase, pending entries, automatic candidates).
+  - `clear`: Remove all pending queue entries, triggered or scheduled.
   - `abort`: Stop the running sequence. A phase that is running is recorded failed with `_error.code` `ABORT` and retried on a later tick; between phases, nothing is marked failed and the answer names the phase that would have run next. The sequence's `.lock` is left to the service.
 
 ## When to Use
@@ -128,7 +128,7 @@ Queue management: list pending items, clear the queue, or abort current synthesi
 
 - **Steering (`_steer`):** Human-written prompt in `meta.json` that guides synthesis focus. The only field humans typically write.
 - **Cross-references (`_crossRefs`):** Optional array of owner paths pointing to other metas. Referenced metas' `_content` is included as context for the architect and builder steps (not the critic). Enables organizational views that aggregate across source domains without requiring data co-location. Cycles are permitted (A refs B, B refs A). No transitive closure — if A needs C's content, declare the ref explicitly.
-- **Staleness:** Time since last synthesis. Deeper metas (leaves) update more often than rollup metas (parents). A change to a child's or cross-referenced meta's `_content`, or an edit to one of the meta's own files, re-runs its builder when change detection next scans it; each meta still synthesizes on its own turn, one per tick.
+- **Staleness:** Time since the last synthesis, or since the last check that found nothing to do. Deeper metas (leaves) update more often than rollup metas (parents). A change to a child's or cross-referenced meta's `_content`, or an edit to one of the meta's own files, re-runs its builder when change detection next scans it; each meta still synthesizes on its own turn, one per tick.
 - **Disabled (`_disabled`):** Set `_disabled: true` on a meta to exclude it from automatic staleness scheduling. The scheduler and auto-select both skip disabled metas. Manual triggers (`meta_trigger` with explicit path) still work. Use `meta_update` to toggle the flag.
 - **Three steps:** Architect crafts the task brief, Builder produces content, Critic evaluates quality. The feedback loop self-improves over cycles.
 - **Archives:** Each cycle creates a timestamped snapshot in `.meta/archive/`. `meta_detail` reads them from disk; the watcher should not index them.
@@ -451,8 +451,8 @@ The service exposes these endpoints (default port 1938):
 | POST | `/unlock` | Remove `.lock` file from a meta entity |
 | GET | `/config` | Query sanitized config with optional JSONPath (`?path=$.schedule`) |
 | POST | `/config/apply` | Apply a config patch (merge or replace) |
-| GET | `/queue` | Queue state: `current` (with phase), `pending` overrides, `automatic` candidates |
-| POST | `/queue/clear` | Remove all override queue entries |
+| GET | `/queue` | Queue state: `current` (with phase), `pending` entries, `automatic` candidates |
+| POST | `/queue/clear` | Remove all pending queue entries, triggered or scheduled |
 | GET | `/openapi.json` | OpenAPI 3.1 document of every route |
 
 All endpoints return JSON and validate their requests (a malformed request is `HTTP 400` `FST_ERR_VALIDATION`). The OpenClaw plugin tools call these endpoints through `@karmaniverous/jeeves-meta-sdk`.
@@ -588,7 +588,7 @@ The plugin no longer injects these stats into the system prompt; call `meta_stat
 - Changing `metaProperty` requires both a meta service restart AND a watcher reindex. The service restart re-registers virtual rules; the reindex retags existing points.
 - Built-in architect and critic prompts ship with the package and cannot be overridden via config.
 - All prompts (built-in and per-meta `_architect`/`_critic`) are compiled as Handlebars templates. Avoid using `{{` in prompt text unless you intend template variable resolution. Escape with `\{{` for literal double-braces.
-- The synthesis queue is single-threaded with three layers: `current` (the running sequence's phase), `overrides` (explicitly triggered entries, highest priority), and `automatic` (scheduler-computed candidates). Override entries are processed before automatic candidates.
+- The synthesis queue is single-threaded with three layers: `current` (the running sequence's phase), `pending` (entries waiting to run, triggered or scheduled, in the order they were queued), and `automatic` (scheduler-computed candidates). Pending entries are processed before automatic candidates.
 - The scheduler uses adaptive backoff: if no stale candidates are found, it doubles the skip interval (max 4×), so at the hourly default a quiet instance checks at least every 4 hours. Backoff resets after any successful phase execution (not just full-cycle completion) and when auto-seed creates a meta.
 - A tick that fires while a sequence is running only auto-seeds, then skips; one catch-up tick runs as that sequence ends, so a sequence longer than the schedule interval costs no tick.
 - `meta_status` `stats.totalSyntheses` counts completed cycles since the service started, not phases; `totalErrors` and `totalTokens` count phases.

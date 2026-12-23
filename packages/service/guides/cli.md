@@ -63,11 +63,11 @@ Prune old archive snapshots beyond `maxArchive` for all metas. Not available yet
 
 ## `jeeves-meta queue list`
 
-Show the current queue state (three-layer model: current, overrides, automatic).
+Show the current queue state (three-layer model: current, pending, automatic).
 
 ## `jeeves-meta queue clear`
 
-Remove all pending items from the override queue.
+Remove all pending items from the queue, triggered or scheduled.
 
 ## `jeeves-meta config [-c <config-path>]`
 

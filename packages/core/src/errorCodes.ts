@@ -14,17 +14,7 @@
  * (`JEEVES_*`) and Fastify (`FST_ERR_*`), and an unexpected failure is a
  * 500 with no `code`. No meta error sends `Retry-After`.
  *
- * - `META_INVALID_JSONPATH` (400): `GET /config?path=` with a JSONPath that
- *   cannot be evaluated.
- * - `META_NOT_FOUND` (404): no meta at the path given to `metaDetail`,
- *   `updateMeta` or `preview`.
- * - `META_ALREADY_EXISTS` (409): `seed` where a `.meta/` already exists.
- * - `META_NOT_LOCKED` (409): `unlock` where there is no lock file.
- * - `META_CONFIG_UNAVAILABLE` (500): `configApply` with no runtime config
- *   path.
- * - `META_WATCHER_UNAVAILABLE` (503): `listMetas`, `preview` or
- *   `synthesize` could not reach the watcher; retry later.
- * - `META_NOT_READY` (503): the service is still starting; retry shortly.
+ * {@link META_ERROR_STATUS} says when each is sent.
  */
 export const META_ERROR_CODES = [
   'META_INVALID_JSONPATH',
@@ -41,11 +31,24 @@ export type MetaErrorCode = (typeof META_ERROR_CODES)[number];
 
 /** The HTTP status each `META_*` code is sent with (one per code). */
 export const META_ERROR_STATUS = {
+  /** `GET /config?path=` with a JSONPath that cannot be evaluated. */
   META_INVALID_JSONPATH: 400,
+  /**
+   * No meta at the path given to `metaDetail`, `updateMeta`, `synthesize` or
+   * `preview`.
+   */
   META_NOT_FOUND: 404,
+  /** `seed` where a `.meta/` already exists. */
   META_ALREADY_EXISTS: 409,
+  /** `unlock` where there is no lock file. */
   META_NOT_LOCKED: 409,
+  /** `configApply` with no runtime config path. */
   META_CONFIG_UNAVAILABLE: 500,
+  /**
+   * `listMetas`, `preview` or `synthesize` could not reach the watcher; retry
+   * later.
+   */
   META_WATCHER_UNAVAILABLE: 503,
+  /** The service is still starting; retry shortly. */
   META_NOT_READY: 503,
 } as const satisfies Readonly<Record<MetaErrorCode, number>>;

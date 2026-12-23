@@ -34,7 +34,10 @@ export const phaseStatusSchema = z.enum(phaseStatuses);
 
 /** Zod schema for the per-meta phase state record. */
 export const phaseStateSchema = z.object({
+  /** Status of the architect, which writes the brief. */
   architect: phaseStatusSchema,
+  /** Status of the builder, which writes the content from the brief. */
   builder: phaseStatusSchema,
+  /** Status of the critic, whose feedback the next cycle uses. */
   critic: phaseStatusSchema,
 });

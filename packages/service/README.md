@@ -7,7 +7,7 @@ HTTP service for the Jeeves knowledge synthesis engine. Provides a Fastify API, 
 - **Fastify HTTP API** — `/status`, `/metas`, `/metas/:path` (GET + PATCH), `/preview`, `/synthesize`, `/synthesize/abort`, `/seed`, `/unlock`, `/config`, `/config/apply`, `/queue`, `/queue/clear`
 - **Phase-state machine** — per-meta `_phaseState` tracking `{ architect, builder, critic }` × `{ fresh, stale, pending, running, failed }`
 - **Built-in scheduler** — croner-based cron with adaptive backoff; picks one meta per tick across the entire corpus and runs every phase it owes, a full cycle
-- **Three-layer synthesis queue** — `current` (running phase) + `overrides` (explicit triggers) + `automatic` (scheduler candidates)
+- **Three-layer synthesis queue** — `current` (running phase) + `pending` (triggered or scheduled, waiting to run) + `automatic` (scheduler candidates)
 - **Three-phase orchestration** — architect, builder, critic with surgical retry of failed phases
 - **Discovery via watcher** — filesystem-based meta discovery (no Qdrant dependency)
 - **Ownership tree** — hierarchical scoping with child meta rollup
@@ -66,8 +66,8 @@ jeeves-meta service install --config /path/to/jeeves-meta/config.json
 | POST | `/unlock` | Remove `.lock` file from a meta entity |
 | GET | `/config` | Query sanitized config with optional JSONPath (`?path=$.schedule`) |
 | POST | `/config/apply` | Apply a config patch (merge or replace) |
-| GET | `/queue` | Queue state: `current` (with phase), `pending` overrides, `automatic` candidates |
-| POST | `/queue/clear` | Remove all override queue entries |
+| GET | `/queue` | Queue state: `current` (with phase), `pending` entries, `automatic` candidates |
+| POST | `/queue/clear` | Remove all pending queue entries, triggered or scheduled |
 | PATCH | `/metas/:path` | Update user-settable reserved properties (`_steer`, `_emphasis`, `_depth`, `_crossRefs`, `_disabled`) |
 | GET | `/openapi.json` | The OpenAPI 3.1 document of every route above |
 

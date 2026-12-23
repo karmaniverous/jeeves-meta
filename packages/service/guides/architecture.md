@@ -9,7 +9,7 @@ title: Architecture
 | Component | Responsibility |
 | --- | --- |
 | `Scheduler` | Croner-based cron, discovers stalest candidate, enqueues work |
-| `SynthesisQueue` | Three-layer queue (current + overrides + automatic) with deduplication |
+| `SynthesisQueue` | Three-layer queue (current + pending + automatic) with deduplication |
 | `GatewayExecutor` | Spawns LLM sessions via gateway `/tools/invoke`, polls for completion and collects the output file, waiting for a yielded session (see [Orchestration](./orchestration.md#the-executor)) |
 | `ProgressReporter` | Sends synthesis events to a channel via gateway `/tools/invoke` → `message` tool |
 | `RuleRegistrar` | Registers 2 virtual inference rules with watcher at startup |

@@ -8,7 +8,8 @@
 
 import { describe, expect, it } from 'vitest';
 
-import { metasItemSchema, previewResponseSchema } from './responses.js';
+import { metasItemSchema } from './responses.js';
+import { previewResponseSchema } from './synthesisResponses.js';
 
 /** A `/preview` detail body as the service sends it. */
 function previewBody(inputStatus: Record<string, unknown>) {
