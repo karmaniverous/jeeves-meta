@@ -5,7 +5,7 @@
   },
   "dependencies": {
     "@karmaniverous/jeeves": "^0.18.0",
-    "@karmaniverous/jeeves-meta-core": "^0.7.0"
+    "@karmaniverous/jeeves-meta-core": "^0.8.0"
   },
   "description": "Typed TypeScript client for the jeeves-meta HTTP API (metas, synthesis, queue, preview, seed, unlock, status and config), built from jeeves-meta's endpoint catalog.",
   "engines": {
