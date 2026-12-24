@@ -125,7 +125,7 @@ npm run docs        # generate TypeDoc documentation
 
 The tooling and its configs come from [`@karmaniverous/repo-tools`](https://github.com/karmaniverous/repo-tools), and CI from [`karmaniverous/ci`](https://github.com/karmaniverous/ci). To release a package, run `npm run release` in its folder; see [Releasing](https://github.com/karmaniverous/repo-tools#releasing).
 
-A package that depends on another one here can't be released until its range accepts that one's new version. After releasing the other package, run this in the dependent package's folder; it waits for npm to show the new version, then raises the range and commits it:
+A package that depends on another one here can't be released until its range accepts that one's new version. After releasing the other package, run this in the dependent package's folder; it waits for npm to show the new version, then raises the range and commits it. Push that commit before you release the dependent package:
 
 ```bash
 npm run check-siblings -- --fix --commit
