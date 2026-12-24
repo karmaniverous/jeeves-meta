@@ -58,9 +58,10 @@
     "release:pre": "dotenvx run -f ../../.env.local -- release-it --github.preRelease --preRelease --no-git.requireBranch",
     "test": "vitest run",
     "typecheck": "tsc",
-    "verify": "npm run lint && npm run typecheck && npm run test && npm run build --if-present",
+    "verify": "npm run --no-workspaces lint && npm run --no-workspaces typecheck && npm run --no-workspaces test && npm run --no-workspaces --if-present build",
     "wire:capture": "node scripts/capture-wire.ts",
-    "wire:record": "vitest run --config vitest.wire-record.config.ts"
+    "wire:record": "vitest run --config vitest.wire-record.config.ts",
+    "check-siblings": "repo-tools check-siblings"
   },
   "type": "module",
   "version": "0.23.0"

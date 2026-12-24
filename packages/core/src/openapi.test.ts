@@ -103,10 +103,12 @@ describe('package.json', () => {
     const hooks = all?.['after:bump'] as string[];
     // dist inlines the document, so it must be rebuilt after regeneration
     // or the published META_OPENAPI_DOCUMENT carries the old version.
-    expect(hooks.indexOf('npm run openapi')).toBeGreaterThanOrEqual(0);
-    expect(hooks.indexOf('npm run build')).toBeGreaterThan(
-      hooks.indexOf('npm run openapi'),
-    );
+    const openapi = hooks.indexOf('npm run openapi');
+    expect(openapi).toBeGreaterThanOrEqual(0);
+    // The shared preset owns the build hook, so allow npm flags in it.
+    expect(
+      hooks.findIndex((hook) => /^npm run (--\S+ )*build$/.test(hook)),
+    ).toBeGreaterThan(openapi);
   });
 
   it('keeps meta-core free of Fastify and zod-openapi at runtime', () => {
