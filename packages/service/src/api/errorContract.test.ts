@@ -42,10 +42,12 @@ describe('Retry-After (Decision 194)', () => {
   it('is on no reply, whatever the request', async () => {
     const scenarios = scenariosFor(wire);
     expect(scenarios).not.toHaveLength(0);
+    const senders: string[] = [];
     for (const scenario of scenarios) {
       const res = await injectScenario(wire, scenario);
-      expect.soft(res.headers, scenario.name).not.toHaveProperty('retry-after');
+      if ('retry-after' in res.headers) senders.push(scenario.name);
     }
+    expect(senders).toEqual([]);
   });
 });
 
