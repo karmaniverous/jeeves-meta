@@ -70,28 +70,32 @@ describe('applyHotReloadedConfig', () => {
       port: 1938,
       watcherUrl: 'http://127.0.0.1:1936',
       gatewayUrl: 'http://127.0.0.1:18789',
+      gatewayApiKey: 'old',
     });
     const logger = makeLogger();
     registerConfigHotReloadRuntime({ config, logger, scheduler: null });
 
-    const newConfig = makeConfig({
-      port: 2000,
-      watcherUrl: 'http://127.0.0.1:1936', // unchanged
-      gatewayUrl: 'http://127.0.0.1:18789', // unchanged
-    });
-    applyHotReloadedConfig(newConfig);
-
-    // port changed → 1 warning
-    const warnCalls = logger.warn.mock.calls.filter(
-      (c: unknown[]) =>
-        typeof c[1] === 'string' && c[1].includes('requires restart'),
+    applyHotReloadedConfig(
+      makeConfig({
+        port: 2000,
+        watcherUrl: 'http://127.0.0.1:2001',
+        gatewayUrl: 'http://127.0.0.1:2002',
+        gatewayApiKey: 'new',
+      }),
     );
-    expect(warnCalls).toHaveLength(1);
 
-    const warnedFields = warnCalls.map(
-      (c: unknown[]) => (c[0] as { field: string }).field,
-    );
-    expect(warnedFields).toContain('port');
+    const warnedFields = logger.warn.mock.calls
+      .filter(
+        (c: unknown[]) =>
+          typeof c[1] === 'string' && c[1].includes('requires restart'),
+      )
+      .map((c: unknown[]) => (c[0] as { field: string }).field);
+    expect(warnedFields.sort()).toEqual([
+      'gatewayApiKey',
+      'gatewayUrl',
+      'port',
+      'watcherUrl',
+    ]);
   });
 
   it('does not warn when restart-required fields are unchanged', () => {
