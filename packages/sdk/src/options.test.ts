@@ -1,27 +1,20 @@
 /**
  * @module options.test
- * Client options: base URL and timeout validation, the default (120 s, jeeves' own default), and the fetch adapter that keeps non-2xx bodies as received.
+ * Client options: base URL and timeout validation, the default timeout (120 s), and the fetch adapter that keeps non-2xx bodies as received.
  */
 
-import { DEFAULT_FETCH_TIMEOUT_MS } from '@karmaniverous/jeeves';
 import { describe, expect, it, vi } from 'vitest';
 
 import {
   captureErrorText,
   checkTimeout,
-  DEFAULT_TIMEOUT_MS,
   resolveClientOptions,
 } from './options.js';
 
 const stubFetch = () => vi.fn(() => Promise.resolve(new Response('{}')));
 
 describe('defaults', () => {
-  it("is jeeves' default fetch timeout (120 s)", () => {
-    expect(DEFAULT_TIMEOUT_MS).toBe(DEFAULT_FETCH_TIMEOUT_MS);
-    expect(DEFAULT_TIMEOUT_MS).toBe(120_000);
-  });
-
-  it('applies it when no timeout is given', () => {
+  it('gives a request 120 seconds when no timeout is given', () => {
     const resolved = resolveClientOptions({
       baseUrl: 'http://x',
       fetch: stubFetch(),

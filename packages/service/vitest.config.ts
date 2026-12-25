@@ -20,4 +20,6 @@ export default createVitestConfig({
       ),
     },
   },
+  // Show a test's console output only when it fails.
+  test: { silent: 'passed-only' },
 });

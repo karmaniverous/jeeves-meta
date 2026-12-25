@@ -14,7 +14,6 @@ import {
   applyHotReloadedConfig,
   clearConfigHotReloadRuntime,
   registerConfigHotReloadRuntime,
-  RESTART_REQUIRED_FIELDS,
 } from './configHotReload.js';
 import type { ServiceConfig } from './schema/config.js';
 import { serviceConfigSchema } from './schema/config.js';
@@ -71,28 +70,32 @@ describe('applyHotReloadedConfig', () => {
       port: 1938,
       watcherUrl: 'http://127.0.0.1:1936',
       gatewayUrl: 'http://127.0.0.1:18789',
+      gatewayApiKey: 'old',
     });
     const logger = makeLogger();
     registerConfigHotReloadRuntime({ config, logger, scheduler: null });
 
-    const newConfig = makeConfig({
-      port: 2000,
-      watcherUrl: 'http://127.0.0.1:1936', // unchanged
-      gatewayUrl: 'http://127.0.0.1:18789', // unchanged
-    });
-    applyHotReloadedConfig(newConfig);
-
-    // port changed → 1 warning
-    const warnCalls = logger.warn.mock.calls.filter(
-      (c: unknown[]) =>
-        typeof c[1] === 'string' && c[1].includes('requires restart'),
+    applyHotReloadedConfig(
+      makeConfig({
+        port: 2000,
+        watcherUrl: 'http://127.0.0.1:2001',
+        gatewayUrl: 'http://127.0.0.1:2002',
+        gatewayApiKey: 'new',
+      }),
     );
-    expect(warnCalls).toHaveLength(1);
 
-    const warnedFields = warnCalls.map(
-      (c: unknown[]) => (c[0] as { field: string }).field,
-    );
-    expect(warnedFields).toContain('port');
+    const warnedFields = logger.warn.mock.calls
+      .filter(
+        (c: unknown[]) =>
+          typeof c[1] === 'string' && c[1].includes('requires restart'),
+      )
+      .map((c: unknown[]) => (c[0] as { field: string }).field);
+    expect(warnedFields.sort()).toEqual([
+      'gatewayApiKey',
+      'gatewayUrl',
+      'port',
+      'watcherUrl',
+    ]);
   });
 
   it('does not warn when restart-required fields are unchanged', () => {
@@ -125,6 +128,10 @@ describe('applyHotReloadedConfig', () => {
     applyHotReloadedConfig(makeConfig({ schedule: '*/5 * * * *' }));
 
     expect(scheduler.updateSchedule).toHaveBeenCalledWith('*/5 * * * *');
+    expect(logger.warn).not.toHaveBeenCalledWith(
+      expect.objectContaining({ field: 'schedule' }),
+      expect.anything(),
+    );
     expect(config.schedule).toBe('*/5 * * * *');
 
     const infoCalls = logger.info.mock.calls.filter(
@@ -256,22 +263,5 @@ describe('applyHotReloadedConfig', () => {
     applyHotReloadedConfig(makeConfig({ depthWeight: 99 }));
     // config should NOT have been mutated
     expect(config.depthWeight).toBe(0.5);
-  });
-});
-
-describe('RESTART_REQUIRED_FIELDS', () => {
-  it('contains the expected fields', () => {
-    expect(RESTART_REQUIRED_FIELDS).toContain('port');
-    expect(RESTART_REQUIRED_FIELDS).toContain('watcherUrl');
-    expect(RESTART_REQUIRED_FIELDS).toContain('gatewayUrl');
-    expect(RESTART_REQUIRED_FIELDS).toContain('gatewayApiKey');
-  });
-
-  it('does not include hot-reloadable fields', () => {
-    const arr = [...RESTART_REQUIRED_FIELDS] as string[];
-    expect(arr).not.toContain('schedule');
-    expect(arr).not.toContain('logging');
-    expect(arr).not.toContain('depthWeight');
-    expect(arr).not.toContain('maxArchive');
   });
 });
