@@ -3,14 +3,17 @@
  *
  * Used by both file-watch reloads in bootstrap and POST /config/apply
  * via the component descriptor's onConfigApply callback. Each loaded config
- * is checked for deprecated keys, with one warning per process.
+ * is checked for deprecated keys, with one warning per process. Secrets are
+ * redacted in the log.
  *
  * @module configHotReload
  */
 
+import { redactConfig } from '@karmaniverous/jeeves';
 import type { Logger } from 'pino';
 
 import { createDeprecationWarner } from './configDeprecations.js';
+import { CONFIG_REDACTION } from './configRedaction.js';
 import type { Scheduler } from './scheduler/index.js';
 import type { ServiceConfig } from './schema/config.js';
 
@@ -66,12 +69,12 @@ export function applyHotReloadedConfig(newConfig: ServiceConfig): void {
   const { config, logger, scheduler } = runtime;
   warnDeprecated?.(newConfig);
 
+  const loggedOld = redactConfig(config, CONFIG_REDACTION);
+  const loggedNew = redactConfig(newConfig, CONFIG_REDACTION);
   for (const field of RESTART_REQUIRED_FIELDS) {
-    const oldVal = config[field];
-    const nextVal = newConfig[field];
-    if (oldVal !== nextVal) {
+    if (config[field] !== newConfig[field]) {
       logger.warn(
-        { field, oldValue: oldVal, newValue: nextVal },
+        { field, oldValue: loggedOld[field], newValue: loggedNew[field] },
         'Config field changed but requires restart to take effect',
       );
     }

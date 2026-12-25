@@ -67,7 +67,11 @@ All config fields hot-reload without a service restart, and removing an optional
 - `gatewayUrl` — OpenClaw gateway URL
 - `gatewayApiKey` — gateway authentication key
 
-When a restart-required field changes, the service logs a warning but the change does not take effect until restart. All other fields (including `schedule`, `reportChannel`, `autoSeed`, `metaProperty`, `logging.level`, etc.) are applied immediately on config file save.
+When a restart-required field changes, the service logs a warning (without the value of `gatewayApiKey`) but the change does not take effect until restart. All other fields (including `schedule`, `reportChannel`, `autoSeed`, `metaProperty`, `logging.level`, etc.) are applied immediately on config file save.
+
+## Secrets
+
+`gatewayApiKey` and `serverKey` show as `[REDACTED]` in `GET /config` and in the service's log. `POST /config/apply` refuses a patch that writes `[REDACTED]` to either (400 `JEEVES_CONFIG_REDACTED_WRITE`), so a config copied from `GET /config` can't overwrite a key.
 
 ## Environment Variables
 

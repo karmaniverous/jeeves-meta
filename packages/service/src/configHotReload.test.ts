@@ -183,6 +183,34 @@ describe('applyHotReloadedConfig', () => {
     expect(infoCalls).toHaveLength(0);
   });
 
+  it('never logs a secret, old or new', () => {
+    const logger = makeLogger();
+    registerConfigHotReloadRuntime({
+      config: makeConfig({ gatewayApiKey: 'old-key', serverKey: 'old-seed' }),
+      logger,
+      scheduler: null,
+    });
+
+    applyHotReloadedConfig(
+      makeConfig({ gatewayApiKey: 'new-key', serverKey: 'new-seed' }),
+    );
+
+    expect(logger.warn).toHaveBeenCalledWith(
+      {
+        field: 'gatewayApiKey',
+        oldValue: '[REDACTED]',
+        newValue: '[REDACTED]',
+      },
+      expect.stringContaining('requires restart'),
+    );
+    const logged = JSON.stringify([
+      logger.warn.mock.calls,
+      logger.info.mock.calls,
+    ]);
+    expect(logged).toContain('serverKey');
+    expect(logged).not.toMatch(/(old|new)-(key|seed)/);
+  });
+
   it('hot-reloads generic fields (not restart-required, schedule, or logging)', () => {
     const config = makeConfig({
       depthWeight: 0.5,

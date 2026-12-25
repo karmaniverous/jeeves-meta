@@ -9,6 +9,7 @@
 import { copyFileSync, existsSync, mkdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
+import { jsonFault } from './configRedaction.js';
 import { type ServiceConfig, serviceConfigSchema } from './schema/config.js';
 
 /**
@@ -96,6 +97,24 @@ export function resolveConfigPath(args: string[]): string {
 }
 
 /**
+ * Parse the config file, never quoting its text in the error.
+ *
+ * @param text - The file's text.
+ * @param configPath - The file's path, for the message.
+ * @returns The parsed value.
+ * @throws If the text is not valid JSON.
+ */
+function parseConfigJson(text: string, configPath: string): unknown {
+  let fault: string;
+  try {
+    return JSON.parse(text);
+  } catch (err) {
+    fault = jsonFault(err as SyntaxError);
+  }
+  throw new Error(`Config file ${configPath} is ${fault}`);
+}
+
+/**
  * Load service config from a JSON file.
  *
  * Substitutes environment-variable placeholders throughout.
@@ -105,7 +124,7 @@ export function resolveConfigPath(args: string[]): string {
  */
 export function loadServiceConfig(configPath: string): ServiceConfig {
   const rawText = readFileSync(configPath, 'utf8');
-  const raw = substituteEnvVars(JSON.parse(rawText)) as Record<string, unknown>;
+  const raw = substituteEnvVars(parseConfigJson(rawText, configPath));
 
   return serviceConfigSchema.parse(raw);
 }

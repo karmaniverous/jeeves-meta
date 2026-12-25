@@ -62,6 +62,16 @@ describe('GET /config', () => {
     expect(res.body).not.toContain('server-seed');
   });
 
+  it('matches nothing for a secret that is not set', async () => {
+    const bare = createTestApp(makeTestDeps({ config: {} }));
+    const res = await bare.inject({
+      method: 'GET',
+      url: '/config?path=$.serverKey',
+    });
+    expect(res.json()).toEqual({ result: [], count: 0 });
+    await bare.close();
+  });
+
   it('returns 400 for invalid JSONPath expression', async () => {
     const res = await app.inject({
       method: 'GET',

@@ -14,7 +14,6 @@ import {
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
-import { createConfigApplyHandler } from '@karmaniverous/jeeves';
 import type { FastifyInstance } from 'fastify';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -23,8 +22,9 @@ vi.mock('../configHotReload.js', () => ({
   RESTART_REQUIRED_FIELDS: ['port', 'gatewayApiKey'],
 }));
 
-const { metaDescriptor } = await import('../descriptor.js');
-const { createTestApp, makeTestDeps } = await import('./__testUtils.js');
+const { createMetaConfigApply } = await import('../descriptor.js');
+const { createTestApp, makeTestDeps, makeTestLogger } =
+  await import('./__testUtils.js');
 
 /**
  * Base config: includes keys the schema does not know (api, configRoot,
@@ -51,6 +51,7 @@ describe('POST /config/apply', () => {
   let app: FastifyInstance;
   let testDir: string;
   let configPath: string;
+  let logger: ReturnType<typeof makeTestLogger>;
 
   const apply = (payload: unknown) =>
     app.inject({
@@ -71,9 +72,11 @@ describe('POST /config/apply', () => {
     configPath = join(testDir, 'config.json');
     writeFileSync(configPath, BASE_TEXT);
 
+    logger = makeTestLogger();
     app = createTestApp(
       makeTestDeps({
-        configApply: createConfigApplyHandler(metaDescriptor, configPath),
+        logger,
+        configApply: createMetaConfigApply(configPath),
         configPath,
       }),
     );
@@ -167,12 +170,59 @@ describe('POST /config/apply', () => {
     expect(readFileSync(configPath, 'utf8')).toBe('{ not json');
   });
 
+  it('logs a file that is not valid JSON without quoting it', async () => {
+    const error = vi.spyOn(logger, 'error');
+    writeFileSync(configPath, '{"gatewayApiKey": hunter2}');
+
+    await apply({ patch: { schedule: '*/5 * * * *' } });
+
+    expect(error).toHaveBeenCalledWith(
+      { path: configPath, err: new Error('Config file is not valid JSON') },
+      expect.stringContaining('could not be read'),
+    );
+  });
+
+  it('logs any other failure as it is', async () => {
+    const error = vi.spyOn(logger, 'error');
+    writeFileSync(configPath, '[]');
+
+    await apply({ patch: { schedule: '*/5 * * * *' } });
+
+    expect(error).toHaveBeenCalledWith(
+      {
+        path: configPath,
+        err: new Error('config file does not contain a JSON object'),
+      },
+      expect.stringContaining('could not be read'),
+    );
+  });
+
   it('returns restartRequired: true when a restart-required field changes', async () => {
     const res = await apply({ patch: { port: 9999 } });
 
     expect(res.statusCode).toBe(200);
     expect(res.json<{ restartRequired: boolean }>().restartRequired).toBe(true);
   });
+
+  it('returns restartRequired: true when a secret changes', async () => {
+    const res = await apply({ patch: { gatewayApiKey: 'new-key' } });
+
+    expect(res.json<{ restartRequired: boolean }>().restartRequired).toBe(true);
+    expect(res.body).not.toContain('new-key');
+  });
+
+  it.each(['gatewayApiKey', 'serverKey'])(
+    'refuses a patch that writes the redaction marker over %s (#263)',
+    async (field) => {
+      const res = await apply({ patch: { [field]: '[REDACTED]' } });
+
+      expect(res.statusCode).toBe(400);
+      expect(res.json<{ code: string }>().code).toBe(
+        'JEEVES_CONFIG_REDACTED_WRITE',
+      );
+      expect(readFileSync(configPath, 'utf8')).toBe(BASE_TEXT);
+    },
+  );
 
   it('returns restartRequired: false when no restart-required field changes', async () => {
     const res = await apply({ patch: { schedule: '*/10 * * * *' } });
