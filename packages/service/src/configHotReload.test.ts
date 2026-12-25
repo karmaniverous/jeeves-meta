@@ -128,6 +128,10 @@ describe('applyHotReloadedConfig', () => {
     applyHotReloadedConfig(makeConfig({ schedule: '*/5 * * * *' }));
 
     expect(scheduler.updateSchedule).toHaveBeenCalledWith('*/5 * * * *');
+    expect(logger.warn).not.toHaveBeenCalledWith(
+      expect.objectContaining({ field: 'schedule' }),
+      expect.anything(),
+    );
     expect(config.schedule).toBe('*/5 * * * *');
 
     const infoCalls = logger.info.mock.calls.filter(
