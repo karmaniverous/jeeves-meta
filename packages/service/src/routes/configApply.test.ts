@@ -14,7 +14,6 @@ import {
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
-import { createConfigApplyHandler } from '@karmaniverous/jeeves';
 import type { FastifyInstance } from 'fastify';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -23,7 +22,7 @@ vi.mock('../configHotReload.js', () => ({
   RESTART_REQUIRED_FIELDS: ['port', 'gatewayApiKey'],
 }));
 
-const { metaDescriptor } = await import('../descriptor.js');
+const { createMetaConfigApply } = await import('../descriptor.js');
 const { createTestApp, makeTestDeps } = await import('./__testUtils.js');
 
 /**
@@ -73,7 +72,7 @@ describe('POST /config/apply', () => {
 
     app = createTestApp(
       makeTestDeps({
-        configApply: createConfigApplyHandler(metaDescriptor, configPath),
+        configApply: createMetaConfigApply(configPath),
         configPath,
       }),
     );
@@ -173,6 +172,26 @@ describe('POST /config/apply', () => {
     expect(res.statusCode).toBe(200);
     expect(res.json<{ restartRequired: boolean }>().restartRequired).toBe(true);
   });
+
+  it('returns restartRequired: true when a secret changes', async () => {
+    const res = await apply({ patch: { gatewayApiKey: 'new-key' } });
+
+    expect(res.json<{ restartRequired: boolean }>().restartRequired).toBe(true);
+    expect(res.body).not.toContain('new-key');
+  });
+
+  it.each(['gatewayApiKey', 'serverKey'])(
+    'refuses a patch that writes the redaction marker over %s (#263)',
+    async (field) => {
+      const res = await apply({ patch: { [field]: '[REDACTED]' } });
+
+      expect(res.statusCode).toBe(400);
+      expect(res.json<{ code: string }>().code).toBe(
+        'JEEVES_CONFIG_REDACTED_WRITE',
+      );
+      expect(readFileSync(configPath, 'utf8')).toBe(BASE_TEXT);
+    },
+  );
 
   it('returns restartRequired: false when no restart-required field changes', async () => {
     const res = await apply({ patch: { schedule: '*/10 * * * *' } });

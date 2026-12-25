@@ -16,13 +16,12 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
-import { createConfigApplyHandler } from '@karmaniverous/jeeves';
 import type { FastifyInstance } from 'fastify';
 import { pino } from 'pino';
 import { vi } from 'vitest';
 
 import { MetaCache } from '../../cache.js';
-import { metaDescriptor } from '../../descriptor.js';
+import { createMetaConfigApply } from '../../descriptor.js';
 import type { WatcherClient } from '../../interfaces/index.js';
 import { normalizePath } from '../../normalizePath.js';
 import { SynthesisQueue } from '../../queue/index.js';
@@ -125,7 +124,7 @@ export async function startWireApp(): Promise<WireApp> {
     ready: state.ready,
     executor: { abort: vi.fn() },
     configPath,
-    configApply: createConfigApplyHandler(metaDescriptor, configPath),
+    configApply: createMetaConfigApply(configPath),
   });
 
   const app = createServer({ logger: pino({ level: 'silent' }), deps });

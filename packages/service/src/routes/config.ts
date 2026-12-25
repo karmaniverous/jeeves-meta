@@ -11,17 +11,8 @@ import { createConfigQueryHandler } from '@karmaniverous/jeeves';
 
 import { capArg, MetaInvalidJsonPath } from '../api/errors.js';
 import type { MetaHandlers } from '../api/handlerTypes.js';
-import type { ServiceConfig } from '../schema/config.js';
+import { CONFIG_REDACTION } from '../configRedaction.js';
 import type { RouteDeps } from './index.js';
-
-/** A sanitized copy of the config (gatewayApiKey and serverKey redacted). */
-function sanitizeConfig(config: ServiceConfig): unknown {
-  return {
-    ...config,
-    gatewayApiKey: config.gatewayApiKey ? '[REDACTED]' : undefined,
-    serverKey: config.serverKey ? '[REDACTED]' : undefined,
-  };
-}
 
 /**
  * The `config` handler.
@@ -32,7 +23,9 @@ function sanitizeConfig(config: ServiceConfig): unknown {
 export function createConfigHandlers(
   deps: RouteDeps,
 ): Pick<MetaHandlers, 'config'> {
-  const query = createConfigQueryHandler(() => sanitizeConfig(deps.config));
+  const query = createConfigQueryHandler(() => deps.config, {
+    redact: CONFIG_REDACTION,
+  });
   return {
     config: async ({ query: { path } }) => {
       const result = await query({ path });

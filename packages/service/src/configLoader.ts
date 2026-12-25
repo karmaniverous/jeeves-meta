@@ -96,6 +96,27 @@ export function resolveConfigPath(args: string[]): string {
 }
 
 /**
+ * Parse the config file. `JSON.parse`'s own message quotes the text around
+ * the fault, which may be a secret, so only the position is passed on.
+ *
+ * @param text - The file's text.
+ * @param configPath - The file's path, for the message.
+ * @returns The parsed value.
+ * @throws If the text is not valid JSON.
+ */
+function parseConfigJson(text: string, configPath: string): unknown {
+  let at: string | undefined;
+  try {
+    return JSON.parse(text);
+  } catch (err) {
+    at = /at position \d+/.exec((err as Error).message)?.[0];
+  }
+  throw new Error(
+    `Config file ${configPath} is not valid JSON${at ? ` (${at})` : ''}`,
+  );
+}
+
+/**
  * Load service config from a JSON file.
  *
  * Substitutes environment-variable placeholders throughout.
@@ -105,7 +126,7 @@ export function resolveConfigPath(args: string[]): string {
  */
 export function loadServiceConfig(configPath: string): ServiceConfig {
   const rawText = readFileSync(configPath, 'utf8');
-  const raw = substituteEnvVars(JSON.parse(rawText)) as Record<string, unknown>;
+  const raw = substituteEnvVars(parseConfigJson(rawText, configPath));
 
   return serviceConfigSchema.parse(raw);
 }

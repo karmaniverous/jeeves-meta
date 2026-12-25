@@ -471,6 +471,7 @@ A failed tool reads `Error: HTTP <status>: <body>`; the body is `{ statusCode, c
 | `META_INVALID_JSONPATH` | 400 | `meta_config` with a JSONPath that cannot be evaluated | Fix the expression (e.g. `$.schedule`) |
 | `META_CONFIG_UNAVAILABLE` | 500 | `meta_config_apply` on a service started without a config file | Restart the service with `--config <path>`, or edit the config file directly |
 | `JEEVES_CONFIG_INVALID` | 400 | `meta_config_apply`: the patched config is invalid | Read `message` for the failing field; fix the patch |
+| `JEEVES_CONFIG_REDACTED_WRITE` | 400 | `meta_config_apply`: the patch writes `[REDACTED]`, copied from `meta_config`, over a secret | Leave that field out of the patch, or give its real value |
 | `FST_ERR_VALIDATION` | 400 | A tool sent a request its route rejects | Read `message`; check the tool's parameters |
 | (no code) | 500 | An unexpected failure | Read the service log (`jeeves-meta service status`); report it |
 

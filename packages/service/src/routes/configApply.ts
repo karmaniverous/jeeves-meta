@@ -6,7 +6,7 @@
  * merges into the raw file, validates without writing the schema's parsed
  * output, and keeps the file mode (0600 for a new file). The catalog
  * validates the request; this handler adds `restartRequired` reporting and
- * keeps the resolved config (which may hold secrets) out of the response.
+ * keeps the resolved config out of the response.
  *
  * @module routes/configApply
  */
@@ -25,7 +25,6 @@ import type { RouteDeps } from './index.js';
 interface AppliedBody {
   applied?: boolean;
   warning?: string;
-  config?: Record<string, unknown>;
 }
 
 /**
@@ -73,8 +72,10 @@ export function createConfigApplyHandlers(
           body: result.body as HandlerErrorBody,
         };
 
-      // Never echo the resolved config: it may hold secrets (gatewayApiKey).
-      const { config: next = {}, warning } = result.body as AppliedBody;
+      const { warning } = result.body as AppliedBody;
+      // Compare what was written: the reply's config has its secrets
+      // redacted, so a changed key would look the same as an unchanged one.
+      const next = readEffectiveConfig(configPath);
       const restartRequired = RESTART_REQUIRED_FIELDS.some(
         (field) =>
           JSON.stringify(previous[field]) !== JSON.stringify(next[field]),
