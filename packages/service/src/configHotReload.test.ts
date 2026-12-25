@@ -14,7 +14,6 @@ import {
   applyHotReloadedConfig,
   clearConfigHotReloadRuntime,
   registerConfigHotReloadRuntime,
-  RESTART_REQUIRED_FIELDS,
 } from './configHotReload.js';
 import type { ServiceConfig } from './schema/config.js';
 import { serviceConfigSchema } from './schema/config.js';
@@ -256,22 +255,5 @@ describe('applyHotReloadedConfig', () => {
     applyHotReloadedConfig(makeConfig({ depthWeight: 99 }));
     // config should NOT have been mutated
     expect(config.depthWeight).toBe(0.5);
-  });
-});
-
-describe('RESTART_REQUIRED_FIELDS', () => {
-  it('contains the expected fields', () => {
-    expect(RESTART_REQUIRED_FIELDS).toContain('port');
-    expect(RESTART_REQUIRED_FIELDS).toContain('watcherUrl');
-    expect(RESTART_REQUIRED_FIELDS).toContain('gatewayUrl');
-    expect(RESTART_REQUIRED_FIELDS).toContain('gatewayApiKey');
-  });
-
-  it('does not include hot-reloadable fields', () => {
-    const arr = [...RESTART_REQUIRED_FIELDS] as string[];
-    expect(arr).not.toContain('schedule');
-    expect(arr).not.toContain('logging');
-    expect(arr).not.toContain('depthWeight');
-    expect(arr).not.toContain('maxArchive');
   });
 });

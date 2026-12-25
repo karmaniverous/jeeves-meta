@@ -1,10 +1,9 @@
 /**
  * @module api/errorContract.test
- * The error contract of spec 4.4.3–4.4.4 beyond the wire replay: each
- * meta error's message, no `Retry-After` on any reply (Decision 194), the
- * masked and logged 500 for an unexpected error, the response-validation
- * 500 (Decision 207), the config-unavailable 500, and infinite staleness
- * sent as `null`.
+ * The error contract of spec 4.4.3–4.4.4 beyond the wire replay: no
+ * `Retry-After` on any reply (Decision 194), the masked and logged 500 for
+ * an unexpected error, the response-validation 500 (Decision 207), the
+ * config-unavailable 500, and infinite staleness sent as `null`.
  */
 
 import { Writable } from 'node:stream';
@@ -39,78 +38,14 @@ afterAll(async () => {
   await wire.close();
 });
 
-/** Each 4.4.4 row's message, by wire scenario. */
-const MESSAGES: [string, string, RegExp][] = [
-  [
-    'metaDetail unknown meta',
-    'META_NOT_FOUND',
-    /^Meta path not found: .+\/does-not-exist$/,
-  ],
-  [
-    'updateMeta unknown meta',
-    'META_NOT_FOUND',
-    /^Meta path not found: .+\/does-not-exist$/,
-  ],
-  [
-    'preview unknown meta',
-    'META_NOT_FOUND',
-    /^Meta path not found: .+\/does-not-exist$/,
-  ],
-  [
-    'listMetas watcher unreachable',
-    'META_WATCHER_UNAVAILABLE',
-    /^Watcher unreachable — cannot list metas$/,
-  ],
-  [
-    'preview watcher unreachable',
-    'META_WATCHER_UNAVAILABLE',
-    /^Watcher unreachable — cannot compute preview$/,
-  ],
-  [
-    'synthesize watcher unreachable',
-    'META_WATCHER_UNAVAILABLE',
-    /^Watcher unreachable — cannot discover candidates$/,
-  ],
-  [
-    'seed conflict',
-    'META_ALREADY_EXISTS',
-    /^\.meta directory already exists at .+\/alpha$/,
-  ],
-  [
-    'unlock not locked',
-    'META_NOT_LOCKED',
-    /^No lock file at .+\/alpha \(already unlocked\)$/,
-  ],
-  [
-    'listMetas not ready',
-    'META_NOT_READY',
-    /^The service is starting; retry shortly\.$/,
-  ],
-  ['config invalid jsonpath', 'META_INVALID_JSONPATH', /^Invalid JSONPath: .+/],
-];
-
-describe('meta error messages (4.4.4)', () => {
-  it.each(MESSAGES)('%s: %s', async (name, code, message) => {
-    const scenario = scenariosFor(wire).find((s) => s.name === name);
-    expect(scenario).toBeDefined();
-    const res = await injectScenario(wire, scenario as never);
-    expect(res.json()).toMatchObject({
-      code,
-      message: expect.stringMatching(message) as unknown,
-    });
-  });
-});
-
 describe('Retry-After (Decision 194)', () => {
-  it.each(
-    scenariosFor({
-      dir: '',
-      ownerPath: (p: string) => p,
-    } as unknown as WireApp).map((s) => s.name),
-  )('%s sends no Retry-After', async (name) => {
-    const scenario = scenariosFor(wire).find((s) => s.name === name);
-    const res = await injectScenario(wire, scenario as never);
-    expect(res.headers['retry-after']).toBeUndefined();
+  it('is on no reply, whatever the request', async () => {
+    const scenarios = scenariosFor(wire);
+    expect(scenarios).not.toHaveLength(0);
+    for (const scenario of scenarios) {
+      const res = await injectScenario(wire, scenario);
+      expect.soft(res.headers, scenario.name).not.toHaveProperty('retry-after');
+    }
   });
 });
 

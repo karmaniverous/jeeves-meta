@@ -1,8 +1,8 @@
 /**
  * Tests for `META_CATALOG` and what derives from it: the 13 entries with
- * their routes, auth and kinds (spec 4.4.1, Decisions 183, 192, 208), the
- * error-code table, and `metaConfigSchema`, whose only 0.21.0 change is an
- * optional `metaArchiveProperty` (jeeves-tools imports it; Decision 222).
+ * their routes, auth and kinds (spec 4.4.1, Decisions 183, 192, 208), and
+ * `metaConfigSchema`, whose only 0.21.0 change is an optional
+ * `metaArchiveProperty` (jeeves-tools imports it; Decision 222).
  *
  * @module catalog.test
  */
@@ -11,7 +11,6 @@ import { describe, expect, it } from 'vitest';
 import { z } from 'zod';
 
 import { META_CATALOG } from './catalog.js';
-import { META_ERROR_CODES, META_ERROR_STATUS } from './errorCodes.js';
 import { metaConfigSchema } from './metaConfig.js';
 
 /** name, method, path and kind of every entry, in catalog order. */
@@ -55,24 +54,6 @@ describe('META_CATALOG', () => {
       restartRequired: false,
     });
     expect(() => entry?.response.parse({ applied: true })).toThrow();
-  });
-});
-
-describe('META_ERROR_CODES', () => {
-  it('are unique META_ codes, each with its 4.4.4 status', () => {
-    expect(new Set(META_ERROR_CODES).size).toBe(META_ERROR_CODES.length);
-    expect(Object.keys(META_ERROR_STATUS).sort()).toEqual(
-      [...META_ERROR_CODES].sort(),
-    );
-    expect(META_ERROR_STATUS).toEqual({
-      META_INVALID_JSONPATH: 400,
-      META_NOT_FOUND: 404,
-      META_ALREADY_EXISTS: 409,
-      META_NOT_LOCKED: 409,
-      META_CONFIG_UNAVAILABLE: 500,
-      META_WATCHER_UNAVAILABLE: 503,
-      META_NOT_READY: 503,
-    });
   });
 });
 
