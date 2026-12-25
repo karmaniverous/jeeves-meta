@@ -13,11 +13,13 @@
 
 import { readFileSync } from 'node:fs';
 
+import type { HandlerLogger } from '@karmaniverous/jeeves';
 import type { HandlerErrorBody } from '@karmaniverous/jeeves/fastify';
 
 import { MetaConfigUnavailable } from '../api/errors.js';
 import type { MetaHandlers } from '../api/handlerTypes.js';
 import { RESTART_REQUIRED_FIELDS } from '../configHotReload.js';
+import { jsonFault } from '../configRedaction.js';
 import { serviceConfigSchema } from '../schema/config.js';
 import type { RouteDeps } from './index.js';
 
@@ -49,13 +51,33 @@ function readEffectiveConfig(configPath: string): Record<string, unknown> {
 }
 
 /**
+ * The logger jeeves' handler writes its failures to: the service's, with
+ * the text that a JSON error quotes from the config file left out.
+ *
+ * @param logger - The service's logger.
+ * @returns The handler's logger.
+ */
+function applyLogger(logger: RouteDeps['logger']): HandlerLogger {
+  return {
+    error: (details, message) => {
+      const { err } = details as { err?: unknown };
+      const safe =
+        err instanceof SyntaxError
+          ? { ...details, err: new Error(`Config file is ${jsonFault(err)}`) }
+          : details;
+      logger.error(safe, message);
+    },
+  };
+}
+
+/**
  * The `configApply` handler.
  *
- * @param deps - Route dependencies (`configApply` and `configPath`).
+ * @param deps - Route dependencies (`configApply`, `configPath`, `logger`).
  * @returns The handler.
  */
 export function createConfigApplyHandlers(
-  deps: Pick<RouteDeps, 'configApply' | 'configPath'>,
+  deps: Pick<RouteDeps, 'configApply' | 'configPath' | 'logger'>,
 ): Pick<MetaHandlers, 'configApply'> {
   return {
     configApply: async ({ body: { patch, replace } }) => {
@@ -63,7 +85,10 @@ export function createConfigApplyHandlers(
       if (!applyConfig || !configPath) throw new MetaConfigUnavailable();
 
       const previous = readEffectiveConfig(configPath);
-      const result = await applyConfig({ patch, replace });
+      const result = await applyConfig(
+        { patch, replace },
+        applyLogger(deps.logger),
+      );
       // jeeves' own failures (invalid merged config 400, write error 500)
       // pass through with its standard body.
       if (result.status !== 200)
