@@ -2,17 +2,65 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.24.0] - 2026-12-24
+
+### 🐛 Bug Fixes
+
+- Record the wire baseline from source, and give a meta with a null _id a new one
+- Refuse a release of a package that doesn't list the siblings it needs
+- *(service)* Match pathPrefix from the start of the path
+- *(service)* [**breaking**] Document that pathPrefix takes a full, case-sensitive path
+
+GET /metas?pathPrefix= matches a directory's full path,
+not text anywhere in a path. See packages/service/guides/migrating-to-0.24.md.
+
+
+
+### 🔨 Refactoring
+
+- *(service)* Use isUnderPath to skip nested child metas
+
+### 📚 Documentation
+
+- *(service)* Correct two comments on staleness and tokens
+- Correct the property comments that didn't match the code
+- Say the same about _generatedAt and start-up everywhere
+- Describe the queue's waiting layer as it works
+
+### 🧪 Testing
+
+- *(service)* Give waits on a condition 30 seconds
+- *(service)* Check lock waits without timing them
+- *(service)* Wait with expect.poll, which takes the shared limit
+
+### ⚙️ Chores
+
+- Take the tooling and CI from repo-tools and karmaniverous/ci
+
+### 📦 Dependencies
+
+- *(deps)* Depend on @karmaniverous/jeeves ^0.18.0
+- *(deps)* Take repo-tools 0.4.2
+- *(deps)* Take jeeves-watcher-sdk 0.7.0
+- *(deps)* Take @karmaniverous/jeeves-meta-core 0.8.0, @karmaniverous/jeeves-meta-sdk 0.5.0
+
 ## [0.23.0] - 2026-12-21
+
+### 📦 Dependencies
+
+- *(deps)* Update dependencies within peer constraints; jeeves 0.17.2, watcher-sdk 0.6.0, rollup 5
 
 ### 💼 Other
 
 - Updated core
 - Updated sdk
 
+## [0.22.0] - 2026-12-14
+
 ### 📦 Dependencies
 
-- *(deps)* Update dependencies within peer constraints; jeeves 0.17.2, watcher-sdk 0.6.0, rollup 5
-## [0.22.0] - 2026-12-14
+- *(deps)* Update dependencies within peer ranges
+- *(deps)* Depend on @karmaniverous/jeeves ^0.17.0 and jeeves-watcher-sdk ^0.5.0
 
 ### 💼 Other
 
@@ -20,30 +68,71 @@ All notable changes to this project will be documented in this file.
 - Updated core
 - Updated sdk
 
-### 📦 Dependencies
-
-- *(deps)* Update dependencies within peer ranges
-- *(deps)* Depend on @karmaniverous/jeeves ^0.17.0 and jeeves-watcher-sdk ^0.5.0
 ## [0.21.0] - 2026-12-08
 
 ### 🚀 Features
 
 - *(service)* [**breaking**] ResolvePhaseState(meta, config) returns the owed phase and its reasons
+
+a meta whose _builder is missing or whitespace-only now
+owes the architect even when another phase is pending or failed, so
+GET /status nextPhase and GET /queue owedPhase can differ from 0.20. See
+packages/service/guides/migrating-to-0.21.md.
+
+
 - *(service)* _inputs and _emptyBrief in the meta schema, with hashes and baselines
 - *(service)* DefaultSteer in service config, with the effective steer helper (#214)
 - *(service)* [**breaking**] DetectChanges compares a meta's inputs with what its phases ran with (#171, #258, #259)
+
+Tier 2 now invalidates a meta's builder when one of its
+own scope files is edited, or a child's or cross-ref's _content changes,
+and skipUnchanged: false rebuilds a meta on every Tier 2 turn. Steer and
+_crossRefs changes are compared with what the architect last ran with,
+not the latest archive. See packages/service/guides/migrating-to-0.21.md.
+
+
 - *(service)* Phases record what they ran with; the builder's context compares hashes
 - *(service)* Tier 2 runs detectChanges and persists what it finds (#171, #258, #259)
 - *(service)* The architect and critic prompts take the effective steer (#214)
 - *(core)* ListMetas errorCode and preview inputStatus edit fields
 - *(service)* [**breaking**] Status surfaces take owedPhase from the rule; errorCode
+
+`GET /metas` items carry `errorCode`, and their
+`owedPhase` follows the owed-phase rule; see
+packages/service/guides/migrating-to-0.21.md.
+
+
 - *(service)* Extract the selection function
 - *(service)* /preview is a forecast
 - *(service)* Queue entries carry their origin
 - *(service)* [**breaking**] POST /synthesize answers 404, persists detection, lifts rejection
+
+`POST /synthesize` with a path that has no meta.json
+answers 404 META_NOT_FOUND instead of 202; see
+packages/service/guides/migrating-to-0.21.md.
+
+
 - *(service)* [**breaking**] Drop the meta-archive rule; deprecate metaArchiveProperty
+
+archive snapshots are no longer tagged by a meta-archive
+watcher rule, and metaArchiveProperty is ignored. See
+packages/service/guides/migrating-to-0.21.md.
+
+
 - *(service)* [**breaking**] Archives from disk; hide the bookkeeping fields
+
+archive entries are the snapshots themselves (_id,
+_archivedAt, ...), no longer the meta-archive rule's watcher payloads
+(meta_id, archived, archived_at). See
+packages/service/guides/migrating-to-0.21.md.
+
+
 - *(service)* [**breaking**] EmptyBriefRetries, hourly schedule and the new phaseEnd default
+
+an instance without a configured schedule now runs hourly
+instead of every 30 minutes. See packages/service/guides/migrating-to-0.21.md.
+
+
 - *(service)* An empty architect brief fails, counts, and rejects at the limit
 - *(service)* Yield-aware executor, NO_OUTPUT, and tokens at collection
 - *(service)* The builder may decline an unchanged brief
@@ -51,9 +140,26 @@ All notable changes to this project will be documented in this file.
 - *(service)* Declined builds in phaseEnd, token averages, and D's migration items
 - *(service)* A sequence guard holds the metas a sequence runs on
 - *(service)* [**breaking**] The sequence runner runs a meta's owed phases back to back
+
+a scheduled tick or a manual trigger now runs every
+phase the meta owes, back to back, instead of one phase. See
+packages/service/guides/migrating-to-0.21.md.
+
+
 - *(service)* Abort and shutdown stop the whole sequence
 - *(service)* [**breaking**] The tick auto-seeds first, skips during a sequence and catches up
+
+a tick no longer waits for an idle queue before
+auto-seeding, queues a seeded meta at once, and may run one catch-up
+tick after a long sequence. See packages/service/guides/migrating-to-0.21.md.
+
+
 - *(service)* [**breaking**] Stats count completed cycles; /status is synthesizing for a whole sequence
+
+/status stats.totalSyntheses now counts completed
+cycles, not phases. See packages/service/guides/migrating-to-0.21.md.
+
+
 
 ### 🐛 Bug Fixes
 
@@ -88,16 +194,16 @@ All notable changes to this project will be documented in this file.
 - *(service)* Distinct abort logs; start-up cleanup spares in-process holders (review)
 - *(service)* The sequence guard compares paths with forward slashes
 
-### 💼 Other
-
-- Removed cross-env
-
-### 🚜 Refactor
+### 🔨 Refactoring
 
 - *(service)* Drop two dead branches; bring the docs in step
 - *(service)* Review nits: dead staleness helper, logged failures, derived type, docs
 - Review nits on the watcher client, meta_list and tests (review)
 - *(service)* Read session history only once a session can be collected (review)
+
+### ⚡ Performance
+
+- *(service)* Read related metas' archives only for a pre-0.21 builder baseline (review)
 
 ### 📚 Documentation
 
@@ -114,9 +220,10 @@ All notable changes to this project will be documented in this file.
 - A full cycle per tick and per trigger, the catch-up tick and stats
 - *(service)* [**breaking**] Complete the 0.21 migration guide
 
-### ⚡ Performance
+full-cycle triggers and the stats meaning are described
+in packages/service/guides/migrating-to-0.21.md.
 
-- *(service)* Read related metas' archives only for a pre-0.21 builder baseline (review)
+
 
 ### 🧪 Testing
 
@@ -139,8 +246,9 @@ All notable changes to this project will be documented in this file.
 - *(service)* The cleanup test's leftover is an own-pid active lock (review)
 - *(service)* Windows-safe paths and a deterministic lock-wait abort
 
-### ⚙️ Miscellaneous Tasks
+### ⚙️ Chores
 
+- *(release)* Guard sibling ranges before each release (#230)
 - *(service)* Comment wording and unused scan stubs (review)
 - Updated core
 - Updated sdk
@@ -148,63 +256,53 @@ All notable changes to this project will be documented in this file.
 ### 📦 Dependencies
 
 - *(deps)* Jeeves ^0.13.0 and jeeves-watcher-sdk ^0.4.3 (#256)
-## [0.20.1] - 2026-11-23
 
 ### 💼 Other
 
-- Updated core
-- Updated sdk
+- Removed cross-env
+
+## [0.20.1] - 2026-11-23
 
 ### 📦 Dependencies
 
 - *(deps)* Jeeves 0.11.1 with jeeves-watcher-sdk 0.4.2, patch/minor updates
-## [0.20.0] - 2026-11-14
 
 ### 💼 Other
 
 - Updated core
 - Updated sdk
-## [0.20.0-2] - 2026-11-14
 
-### 🚀 Features
-
-- *(service)* GET /status answers 200 'starting' during start-up
-
-### 🐛 Bug Fixes
-
-- *(service)* GET /status answers from the cached meta list
-
-### 💼 Other
-
-- Updated core
-## [0.20.0-1] - 2026-11-14
-
-### 🐛 Bug Fixes
-
-- *(service)* CLI commands initialise jeeves before resolving the service URL
-## [0.20.0-0] - 2026-11-13
+## [0.20.0] - 2026-11-14
 
 ### 🚀 Features
 
 - *(service)* Watcher SDK replaces HttpWatcherClient (T3)
 - *(core)* META_CATALOG, metaHealthSchema and META_ERROR_CODES (T4)
 - *(service)* [**breaking**] Routes on META_CATALOG with standard errors (T6)
+
+error replies use Fastify's standard body { statusCode, code, error, message } with META_* codes, and malformed requests answer 400 FST_ERR_VALIDATION instead of 500. See packages/service/guides/migrating-to-0.20.md.
+
+
 - *(sdk)* @karmaniverous/jeeves-meta-sdk (T8)
 - *(service)* CLI commands on the SDK (T9)
+- *(service)* GET /status answers 200 'starting' during start-up
 
-### 💼 Other
+### 🐛 Bug Fixes
 
-- Updated dependencies
-- Updated core
-- Updated sdk dependency
+- *(service)* CLI commands initialise jeeves before resolving the service URL
+- *(service)* GET /status answers from the cached meta list
 
-### 🚜 Refactor
+### 🔨 Refactoring
 
 - *(service)* Use jeeves computeInsiderKey (T2)
 
 ### 📚 Documentation
 
 - [**breaking**] Catalog, SDK, error codes and migration guide (T11)
+
+error responses use Fastify's standard body with META_* codes, malformed requests answer 400 FST_ERR_VALIDATION, and Node >=24.22.2 is required. See packages/service/guides/migrating-to-0.20.md.
+
+
 
 ### 🧪 Testing
 
@@ -213,10 +311,24 @@ All notable changes to this project will be documented in this file.
 - *(service)* Error contract tests (T7)
 - T12 review fixes
 
-### ⚙️ Miscellaneous Tasks
+### ⚙️ Chores
 
 - Adopt @karmaniverous/jeeves 0.8.0
 - [**breaking**] Jeeves 0.11.0 and Node >=24.22.2 (T2)
+
+Node >=24.22.2 is required, and the two config error bodies above changed shape. See packages/service/guides/migrating-to-0.20.md.
+
+
+
+### 💼 Other
+
+- Updated dependencies
+- Updated core
+- Updated sdk dependency
+- Updated core
+- Updated core
+- Updated sdk
+
 ## [0.19.0] - 2026-10-14
 
 ### 🚀 Features
@@ -228,59 +340,63 @@ All notable changes to this project will be documented in this file.
 - *(release)* GitHub release notes and changelog use the new version tag
 - *(service)* Address Copilot review on #228
 
-### 💼 Other
-
-- Updated core
-
 ### 🧪 Testing
 
 - *(service)* Config/apply missing-file test supplies the required fields
 
-### ⚙️ Miscellaneous Tasks
+### 🔧 Build & CI
+
+- Tag-aware changelog and release notes, <package>@<version> release names (#224, #225)
+
+### ⚙️ Chores
 
 - Update @karmaniverous/jeeves to 0.7.0 and dependencies
-- Tag-aware changelog and release notes, <package>@<version> release names (#224, #225)
+
+### 💼 Other
+
+- Updated core
+
 ## [0.18.0] - 2026-09-29
-
-### 💼 Other
-
-- Updated jeeves
-## [0.18.0-3] - 2026-09-28
-
-### 🐛 Bug Fixes
-
-- *(service)* Route config apply through core handler
-## [0.18.0-2] - 2026-09-28
-
-### 📦 Dependencies
-
-- *(deps)* Pin @karmaniverous/jeeves 0.6.0-9
-## [0.18.0-1] - 2026-09-27
-
-### 💼 Other
-
-- Update root package-lock in release-it after:bump hook
-
-### 📦 Dependencies
-
-- *(deps)* Pin @karmaniverous/jeeves 0.6.0-8
-## [0.18.0-0] - 2026-09-27
 
 ### 🚀 Features
 
 - *(service)* [**breaking**] Remove unused public library API
+
+the @karmaniverous/jeeves-meta package no longer exports a
+public library API. It was unused: no ecosystem consumer imports it (shared
+schemas/types/constants come from @karmaniverous/jeeves-meta-core). The
+package ships only the jeeves-meta service and CLI.
+
+
 - [**breaking**] Move service to @karmaniverous/jeeves 0.6.0-4; approve lefthook scripts
+
+META_COMPONENT in @karmaniverous/jeeves-meta-core no longer
+has sectionId or dependencies.
+
+
 
 ### 🐛 Bug Fixes
 
 - *(release)* Use --github.preRelease for release-it 21
 - *(service)* Tests read prompts and core from source, not dist
+- *(service)* Route config apply through core handler
 
-### 🚜 Refactor
+### 🔨 Refactoring
 
 - *(service)* [**breaking**] Drop library entry; package is CLI/service only
 
-### ⚙️ Miscellaneous Tasks
+@karmaniverous/jeeves-meta no longer has a package entry
+point; importing or require.resolve-ing the package by name fails. Use the
+jeeves-meta bin (the core service manager and npx already do); shared
+types and schemas live in @karmaniverous/jeeves-meta-core.
+
+
+
+### 🔧 Build & CI
+
+- Update root package-lock in release-it after:bump hook
+
+### ⚙️ Chores
 
 - *(knip)* Remove dead barrel/convenience re-exports; treat service entry as public API
 - Apply prettier; ignore generated/templated files
@@ -290,6 +406,13 @@ All notable changes to this project will be documented in this file.
 - *(deps)* Ncu --peer (keep @karmaniverous/jeeves pinned)
 - *(deps)* Pin @karmaniverous/jeeves 0.6.0-6
 - *(deps)* Pin @karmaniverous/jeeves 0.6.0-7
+- *(deps)* Pin @karmaniverous/jeeves 0.6.0-8
+- *(deps)* Pin @karmaniverous/jeeves 0.6.0-9
+
+### 💼 Other
+
+- Updated jeeves
+
 ## [0.17.0] - 2026-06-27
 
 ### 🚀 Features
@@ -301,7 +424,7 @@ All notable changes to this project will be documented in this file.
 - Use server resolve-path API for progress links
 - Address copilot review comments (#211)
 
-### 🚜 Refactor
+### 🔨 Refactoring
 
 - Use core fetchWithTimeout in HttpWatcherClient
 - SOLID/DRY pass — single-source template defaults, hot-reload fix, consistent fetchWithTimeout
@@ -313,6 +436,7 @@ All notable changes to this project will be documented in this file.
 ### 🧪 Testing
 
 - Fill coverage gaps — hot-reload detection, config defaults, metaCounts, missing phase
+
 ## [0.16.3] - 2026-06-25
 
 ### 🐛 Bug Fixes
@@ -322,6 +446,7 @@ All notable changes to this project will be documented in this file.
 ### 💼 Other
 
 - Updated core
+
 ## [0.16.2] - 2026-06-24
 
 ### 🚀 Features
@@ -332,23 +457,25 @@ All notable changes to this project will be documented in this file.
 
 - Abort check in staging retry loop, accurate updateMeta description (copilot review)
 
-### 💼 Other
-
-- Updated core
-
-### 🚜 Refactor
+### 🔨 Refactoring
 
 - SOLID/DRY pass — extract formatAge, fix staging retry semantics, hoist nonFreshStatuses
 
 ### 🧪 Testing
 
 - Validate coverage and documentation sync
+
+### 💼 Other
+
+- Updated core
+
 ## [0.16.1] - 2026-06-23
 
 ### 🐛 Bug Fixes
 
 - Batch fixes #179, #184, #194, #199, #200
 - Normalize .meta suffix in queue path comparisons
+
 ## [0.16.0] - 2026-06-17
 
 ### 🚀 Features
@@ -358,6 +485,7 @@ All notable changes to this project will be documented in this file.
 ### 💼 Other
 
 - Updated core
+
 ## [0.15.12] - 2026-06-13
 
 ### 🚀 Features
@@ -368,18 +496,20 @@ All notable changes to this project will be documented in this file.
 
 - Address copilot review comments
 
-### 🚜 Refactor
+### 🔨 Refactoring
 
 - Extract empty-scope helpers and cycle token computation (DRY/SRP)
 
 ### 🧪 Testing
 
 - Add coverage for v0.16.0 changes (17 new tests)
+
 ## [0.15.11] - 2026-06-11
 
 ### 💼 Other
 
 - Updated jeeves core
+
 ## [0.15.10] - 2026-05-30
 
 ### 🐛 Bug Fixes
@@ -388,6 +518,7 @@ All notable changes to this project will be documented in this file.
 - Externalize @karmaniverous/jeeves across service and openclaw packages (#167)
 - Delta-aware child meta filtering in context package (#169)
 - Distinguish unsynthesized delta children from non-delta (null vs undefined)
+
 ## [0.15.9] - 2026-05-29
 
 ### 🚀 Features
@@ -408,14 +539,7 @@ All notable changes to this project will be documented in this file.
 - Lint errors and full docs sync with implementation
 - Resolve export sort after merge of docs-sync branch
 
-### 💼 Other
-
-- Updated core dependency
-- Lintfix
-- Updated core
-- Fix
-
-### 🚜 Refactor
+### 🔨 Refactoring
 
 - *(core)* Shared endpoint catalog (#150)
 - SOLID/DRY pass — extract helpers, fix endpoint semantics, derive schema keys
@@ -433,41 +557,56 @@ All notable changes to this project will be documented in this file.
 - *(phaseState)* Add dedicated computeInvalidation coverage (#160)
 - Strengthen invalidation coverage — criticChanged, prompt fallback, trivial assertion
 
-### ⚙️ Miscellaneous Tasks
+### 🎨 Styling
+
+- Fix
+
+### ⚙️ Chores
 
 - Update dependencies (jeeves-core 0.5.11, vitest 4.1.7, dotenvx 1.69.1)
+
+### 💼 Other
+
+- Updated core dependency
+- Lintfix
+- Updated core
+
 ## [0.15.8] - 2026-05-23
 
 ### 🐛 Bug Fixes
 
 - Wire Tier 2 invalidation loop into scheduler (fixes #156)
 - Add configurable tier2ScanLimit, move cache invalidation outside loop
+
 ## [0.15.7] - 2026-05-22
 
 ### 🐛 Bug Fixes
 
 - Wire Tier 2 invalidation into scheduling path (fixes #154)
 - Use getOwedPhase for Tier 2 change detection, remove redundant hash calc
+
 ## [0.15.6] - 2026-05-16
 
 ### 🐛 Bug Fixes
 
 - Pin jeeves-meta-core dependency to ^0.1.1
+
 ## [0.15.5] - 2026-05-13
 
 ### 🚀 Features
 
 - Phase 10 bundle — core package, git-cliff, contracts.tools, cleanup
 
-### 🚜 Refactor
+### 🔨 Refactoring
 
 - Hoist shared types and constants to core package for DRY
 - Simplify GatewayExecutor details cast per review
 
-### ⚙️ Miscellaneous Tasks
+### ⚙️ Chores
 
 - Move changelog generation to after:bump hook
 - Bump deps, standardize rollup build, align with jeeves-server
+
 ## [0.15.4] - 2026-05-05
 
 ### 🐛 Bug Fixes
@@ -480,7 +619,7 @@ All notable changes to this project will be documented in this file.
 - Replace legacy staleness selector with phase-state scheduler in routes (#137)
 - Raise sessions_list limit and gate cache invalidation on execution
 
-### 🚜 Refactor
+### 🔨 Refactoring
 
 - [**breaking**] Remove legacy orchestration path (#138)
 - SOLID/DRY pass across 0.16.0 touched code
@@ -493,11 +632,12 @@ All notable changes to this project will be documented in this file.
 
 - Improve coverage for 0.16.0 touched code
 
-### ⚙️ Miscellaneous Tasks
+### ⚙️ Chores
 
 - Add npm publish safety net (.npmignore + gitignore *.local)
 - Remove dead meta-config rule (#116)
 - Convert rollup configs from mjs to ts (#103)
+
 ## [0.15.3] - 2026-05-03
 
 ### 🐛 Bug Fixes
@@ -507,16 +647,19 @@ All notable changes to this project will be documented in this file.
 ### 💼 Other
 
 - Updated jeeves-core
+
 ## [0.15.2] - 2026-04-22
 
 ### 💼 Other
 
 - Updated jeeves core
+
 ## [0.15.1] - 2026-04-17
 
 ### 🐛 Bug Fixes
 
 - Drop synthetic parent sessionKey from GatewayExecutor — spawn statelessly like runner
+
 ## [0.15.0] - 2026-04-17
 
 ### 🚀 Features
@@ -532,7 +675,7 @@ All notable changes to this project will be documented in this file.
 - Prevent abort race condition — runPhase skips persist when executor.aborted
 - Address PR #126 review comments — wire currentPhase, remove redundant reads, use shared helpers
 
-### 🚜 Refactor
+### 🔨 Refactoring
 
 - Extract shared test fixtures and fix mock shapes in route tests
 
@@ -541,81 +684,94 @@ All notable changes to this project will be documented in this file.
 - Update service README for phase-state machine
 - Update guides and changelogs for phase-state machine (Tasks #19a-19h)
 
-### 🎨 Styling
-
-- Fix lint formatting — prettier and import sort
-
 ### 🧪 Testing
 
 - Add phase-state integration tests (Tasks #14-18)
 - Strengthen test suite — add missing coverage and fix weak assertions
+
+### 🎨 Styling
+
+- Fix lint formatting — prettier and import sort
+
 ## [0.14.0] - 2026-04-16
 
 ### 🚀 Features
 
 - Add _disabled flag and meta_update tool (#123, #124)
 
-### 🚜 Refactor
+### 🔨 Refactoring
 
 - PATCH route uses resolveMetaDir instead of full listMetas walk
 
 ### 📚 Documentation
 
 - Update READMEs and skill for meta_update tool and _disabled flag
+
 ## [0.13.11] - 2026-04-15
 
 ### 💼 Other
 
 - Updated jeeves-core
+
 ## [0.13.10] - 2026-04-13
 
 ### 🐛 Bug Fixes
 
 - Normalize owner paths in /synthesize route (#120)
+
 ## [0.13.9] - 2026-04-13
 
 ### 🚀 Features
 
 - Add H1 identification header and phase-specific labels to synthesis sessions
+
 ## [0.13.8] - 2026-04-12
 
 ### 🐛 Bug Fixes
 
 - Isolate gateway invoke session per synthesis
+
 ## [0.13.7] - 2026-04-08
 
 ### 🐛 Bug Fixes
 
 - Resolve 5 bugs (#112, #113, #114, #111, #104)
 - Address PR review feedback
+
 ## [0.13.6] - 2026-04-08
 
 No changes to this package.
+
 ## [0.13.5] - 2026-04-05
 
 ### 💼 Other
 
 - Unhoisted jeeves
+
 ## [0.13.4] - 2026-04-05
 
 ### 💼 Other
 
 - Hoisted jeeves
+
 ## [0.13.3] - 2026-04-05
 
 ### 🐛 Bug Fixes
 
 - Consume core importMetaUrl, remove stale rollup configs, handle watcher 503 (fixes #109, #103, #102)
+
 ## [0.13.2] - 2026-04-05
 
 ### 🐛 Bug Fixes
 
 - Correct prompt file paths for rollup bundle (fixes #107)
+
 ## [0.13.1] - 2026-04-05
 
-### ⚙️ Miscellaneous Tasks
+### ⚙️ Chores
 
 - Update dependencies (jeeves 0.5.3, eslint, vitest, rollup, etc.)
+
 ## [0.13.0] - 2026-04-03
 
 ### 🚀 Features
@@ -628,11 +784,7 @@ No changes to this package.
 - CLI commands use core getServiceUrl instead of hardcoded URL (H3)
 - Use URL constructor for apiUrl, fix import sort in listMetas
 
-### 💼 Other
-
-- Remove dead host config field, getBindAddress() handles binding (H2)
-
-### 🚜 Refactor
+### 🔨 Refactoring
 
 - Export MAX_STALENESS_SECONDS and reuse in listMetas
 - Replace local sleep with core sleepAsync, remove sleep.ts
@@ -644,39 +796,48 @@ No changes to this package.
 - Export MAX_STALENESS_SECONDS so typedoc link resolves
 - Sync all guides, skills, and READMEs with implementation
 
-### 🎨 Styling
-
-- Fix prettier formatting on meta-config glob
-
 ### 🧪 Testing
 
 - Update service tests for host field removal
 - Add tests for apiUrl helper and GatewayExecutor (spawn, timeout, abort)
+
+### 🎨 Styling
+
+- Fix prettier formatting on meta-config glob
+
+### 💼 Other
+
+- Remove dead host config field, getBindAddress() handles binding (H2)
+
 ## [0.12.4] - 2026-04-01
 
 ### 🐛 Bug Fixes
 
 - Exclude .meta/ from isStale() mtime check (fixes #95)
+
 ## [0.12.3] - 2026-03-31
 
 ### 🚀 Features
 
 - Integrate core 0.4.5 — add descriptor.run, fix start recursion
 
-### ⚙️ Miscellaneous Tasks
+### ⚙️ Chores
 
 - Integrate core 0.4.6 — remove init() workaround from descriptor.run
 - Resolve merge conflicts with main, bump core to ^0.4.6
+
 ## [0.12.2] - 2026-03-30
 
 ### 🚀 Features
 
 - Integrate core 0.4.5 — add descriptor.run, fix start recursion
+
 ## [0.12.1] - 2026-03-30
 
 ### 🐛 Bug Fixes
 
 - Correct startCommand path in descriptor (dist/cli.js → dist/cli/jeeves-meta/index.js)
+
 ## [0.12.0] - 2026-03-30
 
 ### 🚀 Features
@@ -685,7 +846,7 @@ No changes to this package.
 - Phase 2 — config apply, status handler, queue management, archive watcher scan (M5, M5b, M7c)
 - Phase 3 — service CLI + plugin toolset + plugin CLI (M3, M4, M7, M7b)
 
-### 🚜 Refactor
+### 🔨 Refactoring
 
 - Tighten SOLID and DRY in service routes
 
@@ -698,26 +859,30 @@ No changes to this package.
 
 - Add configHotReload coverage (12 tests)
 
-### ⚙️ Miscellaneous Tasks
+### ⚙️ Chores
 
 - Update dependencies — core ^0.4.4 (Zod 4), ESLint 10, knip 6, typedoc 0.28.18, typescript-eslint 8.57.2
+
 ## [0.11.3] - 2026-03-28
 
 ### 🐛 Bug Fixes
 
 - Use path.posix.dirname on normalized paths for Linux compatibility
 - Use character-class glob escaping instead of backslash escaping for Windows compatibility
+
 ## [0.11.2] - 2026-03-25
 
 ### 🐛 Bug Fixes
 
 - Use character-class glob escaping instead of backslash (Windows-compatible)
+
 ## [0.11.1] - 2026-03-25
 
 ### 🐛 Bug Fixes
 
 - Escape glob metacharacters in watcher walk paths, suppress completion for skipped entities, bump _generatedAt on empty-scope skip
 - Use lock-staged write for empty-scope _generatedAt bump
+
 ## [0.11.0] - 2026-03-25
 
 ### 🚀 Features
@@ -729,9 +894,10 @@ No changes to this package.
 
 - Pass phase to error progress events, skip empty-scope entities with no prior content
 
-### ⚙️ Miscellaneous Tasks
+### ⚙️ Chores
 
 - Remove stray rollup temp file
+
 ## [0.10.1] - 2026-03-25
 
 ### 🚀 Features
@@ -745,10 +911,6 @@ No changes to this package.
 - Externalize handlebars in rollup config
 - Flatten CLI prompt copy dest to match import.meta.url resolution
 
-### 💼 Other
-
-- Lintfix
-
 ### 📚 Documentation
 
 - Sync all docs with built-in prompts, optional config, Handlebars templates
@@ -756,6 +918,11 @@ No changes to this package.
 ### 🧪 Testing
 
 - Cover Handlebars escaping and template resolution in prompt builders
+
+### 💼 Other
+
+- Lintfix
+
 ## [0.10.0] - 2026-03-24
 
 ### 🚀 Features
@@ -772,7 +939,7 @@ No changes to this package.
 - NeverSynthesized filter checks lastSynthesized instead of Infinity
 - MinimalLogger.warn signature in verify.ts (requires obj + msg args)
 
-### 🚜 Refactor
+### 🔨 Refactoring
 
 - Extract shared seed logic from route handler
 - SOLID/DRY cleanup — extract summary, reduce duplication, async route handlers
@@ -785,13 +952,14 @@ No changes to this package.
 ### 🧪 Testing
 
 - Add missing tests for computeSummary, routes (metas list, preview, status, unlock, synthesize)
+
 ## [0.9.0] - 2026-03-23
 
 ### 🚀 Features
 
 - Add _crossRefs support (Phase 1, issue #63)
 
-### 🚜 Refactor
+### 🔨 Refactoring
 
 - DRY extraction for meta content reading and prompt section rendering
 
@@ -799,11 +967,13 @@ No changes to this package.
 
 - Update READMEs and consumer skill for _crossRefs
 - Update guides for _crossRefs (tools-reference, concepts)
+
 ## [0.8.0] - 2026-03-22
 
 ### 🐛 Bug Fixes
 
 - Upgrade @karmaniverous/jeeves to ^0.3.0 and trim TOOLS.md meta section (#67)
+
 ## [0.7.0] - 2026-03-22
 
 ### 🚀 Features
@@ -815,7 +985,7 @@ No changes to this package.
 - *(service)* Persist builder error to meta.json on non-timeout failure
 - Standardise bind address, plugin configSchema naming, and defaults (#65)
 
-### 🚜 Refactor
+### 🔨 Refactoring
 
 - SOLID/DRY pass — extract finalizeCycle, deduplicate PLUGIN_ID and tool registration
 - *(service)* Rename CLI validate command to config with alias
@@ -829,12 +999,14 @@ No changes to this package.
 
 - *(service)* Add 400 test for GET /config with invalid JSONPath
 - *(service)* Add unit tests for finalizeCycle and timeoutRecovery
+
 ## [0.6.1] - 2026-03-19
 
 ### 🐛 Bug Fixes
 
 - *(service)* Use unique session labels to prevent 'label already in use' errors
 - *(service)* Gateway health probe path /api/status -> /status
+
 ## [0.6.0] - 2026-03-18
 
 ### 🐛 Bug Fixes
@@ -846,10 +1018,11 @@ No changes to this package.
 
 - Full documentation pass — PlantUML diagrams, sync with implementation
 
-### ⚙️ Miscellaneous Tasks
+### ⚙️ Chores
 
 - Fix all knip errors
 - Update dependencies via ncu
+
 ## [0.5.0] - 2026-03-15
 
 ### 🐛 Bug Fixes
@@ -857,6 +1030,19 @@ No changes to this package.
 - Don't persist default prompts in _architect/_critic fields
 - Exclude json and file blobs from meta-current frontmatter rendering
 - Architect output must be plain markdown, not JSON; defensive parser for unwrapping
+
+### 🔨 Refactoring
+
+- Use package-directory for version resolution instead of manual walk
+
+### 📚 Documentation
+
+- Update READMEs, guides, comments to reflect walk-based discovery and health check
+
+### 🧪 Testing
+
+- Test coverage: add tests for buildMinimalNode, scope, mtimeFilter, readMetaJson, structureHash; fix scheduler mock
+- Add retry exhaustion and 429 tests for HttpWatcherClient.walk (Gemini review)
 
 ### 💼 Other
 
@@ -877,20 +1063,15 @@ Co-Authored-By: Claude Sonnet 4 <noreply@anthropic.com>
 - Extract mtime filter, remove unused node param from getDeltaFiles, fix stale JSDoc, remove TASK.md
 - Extract buildMinimalNode to discovery module, reduce orchestrate.ts by 55 lines
 - Extract readMetaJson utility, eliminate 5 duplicated JSON.parse(readFileSync) patterns
-- Test coverage: add tests for buildMinimalNode, scope, mtimeFilter, readMetaJson, structureHash; fix scheduler mock
 - Remove unused buildMinimalNode re-export from discovery index
-- Update READMEs, guides, comments to reflect walk-based discovery and health check
-- Add retry exhaustion and 429 tests for HttpWatcherClient.walk (Gemini review)
 
-### 🚜 Refactor
-
-- Use package-directory for version resolution instead of manual walk
 ## [0.4.2] - 2026-03-12
 
 ### 🐛 Bug Fixes
 
 - Replace hardcoded version, workspace path, and port constants (#29)
 - Exclude _* properties from meta-current frontmatter rendering
+
 ## [0.4.1] - 2026-03-12
 
 ### 🚀 Features
@@ -919,6 +1100,7 @@ Co-Authored-By: Claude Sonnet 4 <noreply@anthropic.com>
 ### ⚡ Performance
 
 - Skip full discovery scan for targeted synthesis
+
 ## [0.4.0] - 2026-03-11
 
 ### 🚀 Features
@@ -946,7 +1128,7 @@ Co-Authored-By: Claude Sonnet 4 <noreply@anthropic.com>
 - ProgressReporter gateway payload uses 'args' not 'parameters'
 - CLI validate command — POST→GET mismatch and dead --config code
 
-### 🚜 Refactor
+### 🔨 Refactoring
 
 - SOLID/DRY pass — extract shared utilities, remove duplication
 - SOLID/DRY pass 2 — eliminate duplication across service
@@ -962,7 +1144,7 @@ Co-Authored-By: Claude Sonnet 4 <noreply@anthropic.com>
 
 - Port lib test suite to service (Phase 2b)
 
-### ⚙️ Miscellaneous Tasks
+### ⚙️ Chores
 
 - Rename lib to jeeves-meta-lib, service to jeeves-meta
 - Add release scripts to service package
