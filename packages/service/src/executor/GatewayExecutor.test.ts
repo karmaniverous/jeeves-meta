@@ -204,6 +204,34 @@ describe('GatewayExecutor.spawn', () => {
     await executor.spawn('Test task');
   });
 
+  it('spawns without a completion handoff to the main session', async () => {
+    const executor = new GatewayExecutor({
+      gatewayUrl: 'http://localhost:18789',
+      pollIntervalMs: 10,
+      workspaceDir: testDir,
+    });
+    const spawns: Record<string, unknown>[] = [];
+
+    installMock({
+      sessionKey: 'test-quiet',
+      onSpawn: (args) => {
+        spawns.push(args);
+      },
+      onHistory: () => {
+        const op = findOutputPath();
+        if (op && !existsSync(op))
+          writeFileSync(op, JSON.stringify({ _content: 'ok' }));
+      },
+      sessions: [{ key: 'test-quiet', totalTokens: 100, status: 'done' }],
+    });
+
+    await executor.spawn('Test task');
+
+    expect(spawns).toEqual([
+      expect.objectContaining({ expectsCompletionMessage: false }),
+    ]);
+  });
+
   it('throws SpawnAbortedError when abort() is called', async () => {
     const executor = new GatewayExecutor({
       gatewayUrl: 'http://localhost:18789',
