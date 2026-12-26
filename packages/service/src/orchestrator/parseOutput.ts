@@ -8,7 +8,7 @@
  * @module orchestrator/parseOutput
  */
 
-/** A worker's closing message, stripped when it lands in the output. An output of only this is a decline. */
+/** A worker's closing message, stripped when it lands in the output. A builder output of only this is a decline. */
 const ANNOUNCE_SKIP = 'ANNOUNCE_SKIP';
 
 /** Strip a trailing ANNOUNCE_SKIP sentinel from raw output. */
