@@ -64,5 +64,5 @@
     "check-siblings": "repo-tools check-siblings"
   },
   "type": "module",
-  "version": "0.24.1"
+  "version": "0.24.2"
 }

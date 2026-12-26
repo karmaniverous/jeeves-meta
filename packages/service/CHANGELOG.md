@@ -2,6 +2,20 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.24.2] - 2026-12-26
+
+### 🐛 Bug Fixes
+
+- *(service)* Spawn phase sessions without waking the main session
+
+### 📚 Documentation
+
+- *(service)* Say that only a builder's sentinel is a decline
+
+### 🧪 Testing
+
+- *(service)* Move the quiet spawn test to a small file, and reword the sentinel's comment
+
 ## [0.24.1] - 2026-12-25
 
 ### 🐛 Bug Fixes
