@@ -193,6 +193,9 @@ export class GatewayExecutor implements MetaExecutor {
     const spawnResult = await this.client.invoke('sessions_spawn', {
       task: withOutputDelivery(task, outputPath),
       label,
+      // The output file and polling collect the result. By default the
+      // gateway would also hand it to the main session, as a full turn.
+      expectsCompletionMessage: false,
       ...(options?.thinking ? { thinking: options.thinking } : {}),
       ...(options?.model ? { model: options.model } : {}),
     });
