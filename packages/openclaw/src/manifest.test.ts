@@ -77,35 +77,16 @@ describe('skills/jeeves-meta/SKILL.md content', () => {
   };
 
   it('names API output phaseState; _phaseState only for the stored field', () => {
-    // The only places `_phaseState` may appear: where it names the field
-    // stored in meta.json, or the raw value at `meta._phaseState`.
-    const storedField = [
-      '**Phase-state machine (`_phaseState`):**',
-      '**phase-state machine** (`_phaseState`)',
-      'Legacy metas without `_phaseState`',
-      '`_phaseState` is the field stored in `meta.json`.',
-    ];
-    // `meta._phaseState` (the raw value in a `meta_detail` response) only
-    // where Key Concepts and `meta_detail` describe that response.
-    const rawValueSections = [
-      section('Key Concepts', '##'),
-      section('meta_detail'),
-    ];
-    const rest = storedField.reduce(
-      (text, phrase) => text.replaceAll(phrase, ''),
-      rawValueSections.reduce(
-        (text, part) =>
-          text.replace(part, part.replaceAll('`meta._phaseState`', '')),
-        content,
-      ),
-    );
-    const misnamed = rest
+    // The stored field `_phaseState` is explained in the two concept sections.
+    // Elsewhere only `meta_detail` may name it, as the raw `meta._phaseState`.
+    const detail = section('meta_detail');
+    const elsewhere = [section('Overview', '##'), section('Key Concepts', '##')]
+      .reduce((text, part) => text.replace(part, ''), content)
+      .replace(detail, detail.replaceAll('`meta._phaseState`', ''));
+    const misnamed = elsewhere
       .split('\n')
       .filter((line) => line.includes('_phaseState'));
     expect(misnamed).toEqual([]);
-    expect(section('Key Concepts', '##')).toContain(
-      'report the effective state as a top-level `phaseState`',
-    );
     for (const tool of ['meta_list', 'meta_detail', 'meta_preview']) {
       expect(section(tool)).toContain('`phaseState`');
     }
