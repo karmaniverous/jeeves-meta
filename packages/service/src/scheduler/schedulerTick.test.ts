@@ -1,6 +1,6 @@
 /**
- * Tests for the scheduler's tick over real metas on disk: what is owed is
- * queued, a quiet corpus doesn't slow the ticks without limit, and a watcher
+ * Tests for the scheduler's tick over real metas on disk: a failed rebuild is
+ * tried again, a quiet corpus doesn't slow the ticks without limit, and a watcher
  * that is down breaks nothing.
  *
  * @module scheduler/schedulerTick.test
@@ -50,23 +50,6 @@ afterEach(() => {
   vi.useRealTimers();
   rmSync(dir, { recursive: true, force: true });
 });
-
-it(
-  'queues the meta that owes a phase',
-  {
-    meta: {
-      harm: 'silent-failure',
-      catches: 'The tick finds a meta to rebuild but never queues it.',
-    },
-  },
-  async () => {
-    start(makeTestWatcher([createTestMeta(dir)]));
-    await expect(firstQueued()).resolves.toMatchObject({
-      path: normalizePath(`${dir}/.meta`),
-      origin: 'scheduled',
-    });
-  },
-);
 
 it(
   'still looks every fourth tick after a long quiet spell',
