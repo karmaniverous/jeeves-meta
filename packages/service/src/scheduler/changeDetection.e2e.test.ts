@@ -41,8 +41,6 @@ let child: string;
 let xref: string;
 let builds: number;
 let config: ServiceConfig;
-let firstBuild: string[];
-let firstScan: unknown;
 
 /** Every file under a directory, as normalized paths. */
 function listFiles(dir: string): string[] {
@@ -143,8 +141,7 @@ beforeEach(async () => {
   write(xref, { _content: 'xref v1' });
   write(parent, { _crossRefs: [xref] });
   await tick();
-  firstBuild = await rebuild(parent);
-  firstScan = await scan(parent);
+  await rebuild(parent);
 });
 
 afterEach(() => {
@@ -153,20 +150,6 @@ afterEach(() => {
 });
 
 describe('Tier 2 change detection, end to end', () => {
-  it(
-    'builds a new meta in full, then finds nothing to do',
-    {
-      meta: {
-        harm: 'money',
-        catches: 'A meta is rebuilt on every tick, although nothing changed.',
-      },
-    },
-    () => {
-      expect(firstBuild).toEqual(['architect', 'builder', 'critic']);
-      expect(firstScan).toBeNull();
-    },
-  );
-
   it(
     'rebuilds after an edit to a file in scope, then settles (#259)',
     {
@@ -279,6 +262,23 @@ describe('Tier 2 change detection, end to end', () => {
       config.defaultSteer = 'everyone';
       expect(await scan(parent)).toMatchObject({ phase: 'architect' });
       expect(await rebuild(parent)).toEqual(['architect', 'builder', 'critic']);
+      expect(await scan(parent)).toBeNull();
+    },
+  );
+
+  it(
+    'refreshes the brief once when it is due, then settles',
+    {
+      meta: {
+        harm: 'money',
+        catches:
+          'After its first refresh a meta stays due for one, so it is rebuilt in full on every tick.',
+      },
+    },
+    async () => {
+      patch(parent, { _synthesisCount: config.architectEvery });
+      expect(await rebuild(parent)).toEqual(['architect', 'builder', 'critic']);
+      expect(await rebuild(parent)).toEqual([]);
       expect(await scan(parent)).toBeNull();
     },
   );

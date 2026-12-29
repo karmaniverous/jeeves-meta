@@ -164,6 +164,45 @@ describe('one sequence, one full cycle', () => {
   );
 });
 
+it(
+  'tries a failed phase again and clears its error',
+  {
+    meta: {
+      harm: 'silent-failure',
+      catches: 'A rebuild that failed once is never tried again.',
+    },
+  },
+  async () => {
+    f.write(
+      owingBuilder({
+        _phaseState: { architect: 'fresh', builder: 'failed', critic: 'stale' },
+        _error: { step: 'builder', code: 'FAILED', message: 'x' },
+      }),
+    );
+    f.answer(BUILD, 'feedback');
+    await f.run();
+    expect(f.stored()._content).toBe('built');
+    expect(f.stored()._error).toBeUndefined();
+  },
+);
+
+it(
+  "keeps a meta's settings when the build answers with some of its own",
+  {
+    meta: {
+      harm: 'data-loss',
+      catches:
+        'A build whose answer has a _steer or _crossRefs in it overwrites what somebody set.',
+    },
+  },
+  async () => {
+    f.write(owingBuilder({ _steer: 'mine' }));
+    f.answer('{"_content":"built","_steer":"its own"}', 'feedback');
+    await f.run();
+    expect(f.stored()._steer).toBe('mine');
+  },
+);
+
 describe('changes during a sequence (Decision 250)', () => {
   it(
     'stops a scheduled sequence when _disabled is set before the next phase',

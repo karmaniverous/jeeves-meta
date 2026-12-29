@@ -145,3 +145,40 @@ describe('NO_OUTPUT', () => {
     },
   );
 });
+
+it(
+  'fails a session that the gateway cut off, whatever it had said so far',
+  {
+    meta: {
+      harm: 'silent-failure',
+      catches:
+        'What a session said before it ran out of time counts as its answer, and becomes the brief for every later build.',
+    },
+  },
+  async () => {
+    installFakeGateway({
+      session: () => ({ status: 'timeout' }),
+      history: () => [{ role: 'assistant', content: 'I read the files.' }],
+    });
+    await expect(executor.spawn('task')).rejects.toBeInstanceOf(
+      SpawnTimeoutError,
+    );
+  },
+);
+
+it(
+  'takes the output of a session that is no longer listed',
+  {
+    meta: {
+      harm: 'money',
+      catches:
+        'A session that left the list when it ended is waited for until the time limit, and its finished work is thrown away.',
+    },
+  },
+  async () => {
+    installFakeGateway({ output: 'brief', session: () => undefined });
+    await expect(executor.spawn('task')).resolves.toMatchObject({
+      output: 'brief',
+    });
+  },
+);

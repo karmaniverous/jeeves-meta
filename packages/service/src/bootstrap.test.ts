@@ -1,7 +1,7 @@
 /**
  * The whole service, started as the CLI starts it, with one server that
- * plays the watcher and the gateway: where it listens, and that a trigger
- * reaches the gateway.
+ * plays the watcher and the gateway: where it listens, that its schedule
+ * reaches the gateway, and that the watcher gets its rules.
  *
  * @module bootstrap.test
  */
@@ -27,6 +27,8 @@ let peer: Server;
 let base: string;
 /** The gateway tools that were invoked. */
 const invoked: unknown[] = [];
+/** How often the service sent its rules; the first time they are refused. */
+let registrations = 0;
 
 /** What the watcher or the gateway answers. */
 async function answer(req: IncomingMessage): Promise<unknown> {
@@ -41,6 +43,7 @@ async function answer(req: IncomingMessage): Promise<unknown> {
       return { paths: [file], matchedCount: 1, scannedRoots: [dir] };
     }
     case '/rules/register':
+      registrations++;
       return { source: 'jeeves-meta', registered: 1, totalVirtualRules: 1 };
     case '/tools/invoke':
       invoked.push(await json(req));
@@ -62,6 +65,8 @@ beforeAll(async () => {
   createTestMeta(dir);
   peer = createServer((req, res) => {
     void answer(req).then((body) => {
+      if (req.url === '/rules/register' && registrations === 1)
+        res.statusCode = 400;
       res.setHeader('content-type', 'application/json');
       res.end(JSON.stringify(body));
     });
@@ -81,6 +86,7 @@ beforeAll(async () => {
   await startService(
     makeTestConfig({
       port,
+      schedule: '* * * * * *',
       watcherUrl: peerUrl,
       gatewayUrl: peerUrl,
       workspaceDir: join(dir, 'staging'),
@@ -118,28 +124,41 @@ it(
 );
 
 it(
-  'sends a triggered rebuild to the gateway',
+  'rebuilds on its schedule',
   {
     meta: {
       harm: 'silent-failure',
       catches:
-        'A trigger is answered with queued, but nothing runs the queue, so no meta is ever built.',
+        'The service starts and answers, but its schedule or its queue never runs, so no meta is ever built.',
     },
   },
   async () => {
-    const res = await vi.waitUntil(async () => {
-      const reply = await fetch(`http://127.0.0.1${base}/synthesize`, {
-        method: 'POST',
-        headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ path: dir }),
-      });
-      return reply.status === 503 ? undefined : reply;
-    });
-    expect(res.status).toBe(202);
-    await vi.waitFor(() => {
-      expect(invoked).toContainEqual(
-        expect.objectContaining({ tool: 'sessions_spawn' }),
-      );
-    });
+    await vi.waitFor(
+      () => {
+        expect(invoked).toContainEqual(
+          expect.objectContaining({ tool: 'sessions_spawn' }),
+        );
+      },
+      { timeout: 4000 },
+    );
+  },
+);
+
+it(
+  'registers its rules with the watcher, again if that is refused',
+  {
+    meta: {
+      harm: 'silent-failure',
+      catches:
+        'The watcher is not ready when the service starts, so it never gets the rules that make metas searchable.',
+    },
+  },
+  async () => {
+    await vi.waitFor(
+      () => {
+        expect(registrations).toBeGreaterThan(1);
+      },
+      { timeout: 4000 },
+    );
   },
 );

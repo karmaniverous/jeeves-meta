@@ -5,7 +5,7 @@
  * @module configHotReload.test
  */
 
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { MetaCache } from './cache.js';
 import {
@@ -22,6 +22,7 @@ import { makeTestConfig } from './test/testConfig.js';
 describe('applyHotReloadedConfig', () => {
   afterEach(() => {
     clearConfigHotReloadRuntime();
+    vi.useRealTimers();
   });
 
   it(
@@ -61,7 +62,7 @@ describe('applyHotReloadedConfig', () => {
   );
 
   it(
-    'moves the next run to a new schedule',
+    'runs on the new schedule only',
     {
       meta: {
         harm: 'silent-failure',
@@ -69,26 +70,28 @@ describe('applyHotReloadedConfig', () => {
           'A new schedule is logged as applied, but the old one keeps running.',
       },
     },
-    () => {
-      const config = makeTestConfig({ schedule: '0 0 1 1 *' });
+    async () => {
+      vi.useFakeTimers();
+      const config = makeTestConfig({ schedule: '* * * * * *' });
       const logger = makeTestLogger();
+      const cache = new MetaCache();
+      const look = vi.spyOn(cache, 'get');
       const scheduler = new Scheduler(
         config,
         new SynthesisQueue(logger),
         logger,
         makeTestWatcher(),
-        new MetaCache(),
+        cache,
       );
       scheduler.start();
       registerConfigHotReloadRuntime({ config, logger, scheduler });
-      const before = scheduler.nextRunAt;
 
       applyHotReloadedConfig(makeTestConfig({ schedule: '0 0 2 1 *' }));
+      await vi.advanceTimersByTimeAsync(5000);
 
-      const after = scheduler.nextRunAt;
+      expect(look).not.toHaveBeenCalled();
+      expect(scheduler.nextRunAt?.getDate()).toBe(2);
       scheduler.stop();
-      expect(before?.getDate()).toBe(1);
-      expect(after?.getDate()).toBe(2);
     },
   );
 

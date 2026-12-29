@@ -107,3 +107,21 @@ it(
     await expect(firstQueued()).resolves.toBeDefined();
   },
 );
+
+it(
+  'passes over a skipped meta for one tick only',
+  {
+    meta: {
+      harm: 'silent-failure',
+      catches:
+        'A meta that a tick was told to skip once is skipped for good, so it is never rebuilt.',
+    },
+  },
+  async () => {
+    start(makeTestWatcher([createTestMeta(dir)]));
+    scheduler.skipNextTick(normalizePath(`${dir}/.meta`));
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(queue.depth).toBe(0);
+    await expect(firstQueued()).resolves.toBeDefined();
+  },
+);
