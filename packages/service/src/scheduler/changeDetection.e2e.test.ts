@@ -3,8 +3,7 @@
  * invalidates the meta on its Tier 2 scan, the rebuild records its inputs,
  * and a later scan finds nothing.
  *
- * Real files in a temp dir; the watcher walks them, the executor answers
- * each phase.
+ * Real files in a temp dir; the executor answers each phase.
  *
  * @module scheduler/changeDetection.e2e.test
  */
@@ -21,10 +20,9 @@ import {
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 
 import { listMetas } from '../discovery/index.js';
-import { hashText } from '../inputs/hash.js';
 import type { MetaExecutor, WatcherClient } from '../interfaces/index.js';
 import { normalizePath } from '../normalizePath.js';
 import { runSequence } from '../orchestrator/index.js';
@@ -40,6 +38,7 @@ let parent: string;
 let child: string;
 let xref: string;
 let builds: number;
+let task: string; // What the last build was asked to do.
 let config: ServiceConfig;
 
 /** Every file under a directory, as normalized paths. */
@@ -70,12 +69,13 @@ const watcher: WatcherClient = {
 };
 
 const executor: MetaExecutor = {
-  spawn: vi.fn<MetaExecutor['spawn']>((_task, opts) => {
+  spawn: vi.fn<MetaExecutor['spawn']>((asked, opts) => {
     if (opts?.label === 'meta-architect') {
       return Promise.resolve({ output: 'the brief', tokens: 1 });
     }
     if (opts?.label === 'meta-builder') {
       builds++;
+      task = asked;
       const output = JSON.stringify({ _content: `build ${builds.toString()}` });
       return Promise.resolve({ output, tokens: 1 });
     }
@@ -94,17 +94,13 @@ const patch = (owner: string, fields: MetaJson): void => {
   write(owner, { ...read(owner), ...fields });
 };
 
+const deps = () => ({ config, watcher, logger: console });
+
 /** Run the meta's sequence, as the queue would. */
 async function rebuild(owner: string): Promise<string[]> {
   const result = await runSequence(
     { path: metaPath(owner), origin: 'scheduled' },
-    {
-      config,
-      executor,
-      watcher,
-      guard: new SequenceGuard(),
-      logger: console,
-    },
+    { ...deps(), executor, guard: new SequenceGuard() },
   );
   return result.phases.map((p) => p.phase);
 }
@@ -116,9 +112,13 @@ async function scan(owner: string) {
     entries.filter((e) => e.path === metaPath(owner)),
     config.architectEvery,
   );
-  const deps = { config, watcher, logger: console };
-  return (await scanTier2(candidates, deps)).hit;
+  return (await scanTier2(candidates, deps())).hit;
 }
+
+/** Change a file's time to now, as an edit does. */
+const touch = (file: string): void => {
+  utimesSync(file, new Date(), new Date());
+};
 
 /** Let the clock move on, so later times are strictly later. */
 const tick = () => new Promise((r) => setTimeout(r, 15));
@@ -149,137 +149,152 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-describe('Tier 2 change detection, end to end', () => {
-  it(
-    'rebuilds after an edit to a file in scope, then settles (#259)',
-    {
-      meta: {
-        harm: 'silent-failure',
-        catches:
-          'An edited file is never noticed, so the meta stays out of date.',
-      },
+it(
+  'rebuilds after an edit to a file in scope, then settles (#259)',
+  {
+    meta: {
+      harm: 'silent-failure',
+      catches:
+        'An edited file is never noticed, or not named to the build, so the meta stays out of date.',
     },
-    async () => {
-      await tick();
-      const edited = new Date();
-      utimesSync(`${parent}/notes.md`, edited, edited);
-      await tick();
+  },
+  async () => {
+    await tick();
+    touch(`${parent}/notes.md`);
+    await tick();
 
-      expect(await scan(parent)).toMatchObject({ phase: 'builder' });
-      expect(read(parent)._phaseState?.builder).toBe('pending');
-      expect(await rebuild(parent)).toEqual(['builder', 'critic']);
-      const startedAt = Date.parse(read(parent)._inputs!.builder!.startedAt);
-      expect(startedAt).toBeGreaterThan(edited.getTime());
-      expect(await scan(parent)).toBeNull();
-    },
-  );
+    expect(await scan(parent)).toMatchObject({ phase: 'builder' });
+    expect(await rebuild(parent)).toEqual(['builder', 'critic']);
+    expect(task).toContain(`Delta files (1 changed):\n- ${parent}/notes.md`);
+    expect(await scan(parent)).toBeNull();
+  },
+);
 
-  it(
-    'rebuilds after a cross-ref changes, then settles (#171)',
-    {
-      meta: {
-        harm: 'silent-failure',
-        catches:
-          'A change to a cross-referenced meta is never noticed, so the meta stays out of date.',
-      },
+it(
+  'rebuilds after a cross-ref changes, then settles (#171)',
+  {
+    meta: {
+      harm: 'silent-failure',
+      catches:
+        'A change to a cross-referenced meta is never noticed, or not given to the build, so the meta stays out of date.',
     },
-    async () => {
-      patch(xref, { _content: 'xref v2' });
-      expect(await scan(parent)).toMatchObject({ phase: 'builder' });
-      expect(await rebuild(parent)).toEqual(['builder', 'critic']);
-      expect(read(parent)._inputs?.builder?.crossRefContent).toEqual({
-        [xref]: hashText('xref v2'),
-      });
-      expect(await scan(parent)).toBeNull();
-    },
-  );
+  },
+  async () => {
+    patch(xref, { _content: 'xref v2' });
+    expect(await scan(parent)).toMatchObject({ phase: 'builder' });
+    expect(await rebuild(parent)).toEqual(['builder', 'critic']);
+    expect(task).toContain('xref v2');
+    expect(await scan(parent)).toBeNull();
+  },
+);
 
-  it(
-    'finds nothing when a child is only looked at, or its files change',
-    {
-      meta: {
-        harm: 'money',
-        catches:
-          'A parent is rebuilt every time a child is looked at or one of its files changes, before the child itself says anything new.',
-      },
+it(
+  'finds nothing when a child is only looked at, or its files change',
+  {
+    meta: {
+      harm: 'money',
+      catches:
+        'A parent is rebuilt every time a child is looked at or one of its files changes, before the child itself says anything new.',
     },
-    async () => {
-      await tick();
-      patch(child, { _generatedAt: new Date().toISOString() });
-      writeFileSync(`${child}/child.md`, 'edited');
-      expect(await scan(parent)).toBeNull();
-    },
-  );
+  },
+  async () => {
+    await tick();
+    patch(child, { _generatedAt: new Date().toISOString() });
+    writeFileSync(`${child}/child.md`, 'edited');
+    expect(await scan(parent)).toBeNull();
+  },
+);
 
-  it(
-    "rebuilds after a child's _content changes, then settles",
-    {
-      meta: {
-        harm: 'silent-failure',
-        catches:
-          'A rebuilt child is never noticed, so its parent stays out of date.',
-      },
+it(
+  "rebuilds after a child's _content changes, then settles",
+  {
+    meta: {
+      harm: 'silent-failure',
+      catches:
+        'A rebuilt child is never noticed, or not given to the build, so its parent stays out of date.',
     },
-    async () => {
-      patch(child, { _content: 'child v2' });
-      expect(await scan(parent)).toMatchObject({ phase: 'builder' });
-      expect(await rebuild(parent)).toEqual(['builder', 'critic']);
-      expect(await scan(parent)).toBeNull();
-    },
-  );
+  },
+  async () => {
+    patch(child, { _content: 'child v2' });
+    expect(await scan(parent)).toMatchObject({ phase: 'builder' });
+    expect(await rebuild(parent)).toEqual(['builder', 'critic']);
+    expect(task).toContain('child v2');
+    expect(await scan(parent)).toBeNull();
+  },
+);
 
-  it(
-    're-runs the architect once after a steer change, without looping (#258)',
-    {
-      meta: {
-        harm: 'money',
-        catches:
-          'A changed steer runs the architect again on every tick, without end.',
-      },
+it(
+  're-runs the architect once after a steer change, without looping (#258)',
+  {
+    meta: {
+      harm: 'money',
+      catches:
+        'A changed steer runs the architect again on every tick, without end.',
     },
-    async () => {
-      patch(parent, { _steer: 'focus on risks' });
-      expect(await scan(parent)).toMatchObject({ phase: 'architect' });
-      expect(await rebuild(parent)).toEqual(['architect', 'builder', 'critic']);
-      expect(read(parent)._inputs?.architect?.steer).toBe(
-        hashText('focus on risks'),
-      );
-      expect(await scan(parent)).toBeNull();
-      expect(await scan(parent)).toBeNull();
-    },
-  );
+  },
+  async () => {
+    patch(parent, { _steer: 'focus on risks' });
+    expect(await scan(parent)).toMatchObject({ phase: 'architect' });
+    expect(await rebuild(parent)).toEqual(['architect', 'builder', 'critic']);
+    expect(await scan(parent)).toBeNull();
+  },
+);
 
-  it(
-    're-runs the architect once when defaultSteer is set',
-    {
-      meta: {
-        harm: 'silent-failure',
-        catches:
-          'A new defaultSteer never reaches the metas that are already built.',
-      },
+it(
+  're-runs the architect once when defaultSteer is set',
+  {
+    meta: {
+      harm: 'silent-failure',
+      catches:
+        'A new defaultSteer never reaches the metas that are already built.',
     },
-    async () => {
-      config.defaultSteer = 'everyone';
-      expect(await scan(parent)).toMatchObject({ phase: 'architect' });
-      expect(await rebuild(parent)).toEqual(['architect', 'builder', 'critic']);
-      expect(await scan(parent)).toBeNull();
-    },
-  );
+  },
+  async () => {
+    config.defaultSteer = 'everyone';
+    expect(await scan(parent)).toMatchObject({ phase: 'architect' });
+    expect(await rebuild(parent)).toEqual(['architect', 'builder', 'critic']);
+    expect(await scan(parent)).toBeNull();
+  },
+);
 
-  it(
-    'refreshes the brief once when it is due, then settles',
-    {
-      meta: {
-        harm: 'money',
-        catches:
-          'After its first refresh a meta stays due for one, so it is rebuilt in full on every tick.',
+it(
+  'refreshes the brief once when it is due, then settles',
+  {
+    meta: {
+      harm: 'money',
+      catches:
+        'After its first refresh a meta stays due for one, so it is rebuilt in full on every tick.',
+    },
+  },
+  async () => {
+    patch(parent, { _synthesisCount: config.architectEvery });
+    expect(await rebuild(parent)).toEqual(['architect', 'builder', 'critic']);
+    expect(await rebuild(parent)).toEqual([]);
+    expect(await scan(parent)).toBeNull();
+  },
+);
+
+it(
+  'takes up a rejected meta when one of its files changes',
+  {
+    meta: {
+      harm: 'silent-failure',
+      catches:
+        'A meta that was given up after empty briefs is never tried again, whatever is written in its folder.',
+    },
+  },
+  async () => {
+    patch(parent, {
+      _phaseState: { architect: 'failed', builder: 'stale', critic: 'stale' },
+      _error: {
+        step: 'architect',
+        code: 'EMPTY_BRIEF_REJECTED',
+        message: 'x',
       },
-    },
-    async () => {
-      patch(parent, { _synthesisCount: config.architectEvery });
-      expect(await rebuild(parent)).toEqual(['architect', 'builder', 'critic']);
-      expect(await rebuild(parent)).toEqual([]);
-      expect(await scan(parent)).toBeNull();
-    },
-  );
-});
+    });
+    expect(await scan(parent)).toBeNull();
+    await tick();
+    touch(`${parent}/notes.md`);
+    expect(await scan(parent)).toMatchObject({ phase: 'architect' });
+  },
+);

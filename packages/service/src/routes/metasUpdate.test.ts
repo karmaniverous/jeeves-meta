@@ -50,17 +50,17 @@ describe('PATCH /metas/:path', () => {
   });
 
   it(
-    'updates _disabled: true',
+    'switches a meta off and removes its steer',
     {
       meta: {
         harm: 'unwanted-run',
         catches:
-          'Switching a meta off is answered with success but not saved, so it keeps being rebuilt.',
+          'A change such as switching a meta off is answered with success but not saved, so it is rebuilt as before.',
       },
     },
     async () => {
       const owner = join(root, 'disableMe');
-      const { metaJsonPath, metaDir } = createMeta(owner);
+      const { metaJsonPath, metaDir } = createMeta(owner, { _steer: 'old' });
 
       const watcher = makeTestWatcher([metaJsonPath]);
       const deps = makeTestDeps({
@@ -73,11 +73,12 @@ describe('PATCH /metas/:path', () => {
       const res = await app.inject({
         method: 'PATCH',
         url: `/metas/${encoded}`,
-        payload: { _disabled: true },
+        payload: { _disabled: true, _steer: null },
       });
 
       expect(res.statusCode).toBe(200);
       expect(readMeta(metaDir)._disabled).toBe(true);
+      expect(readMeta(metaDir)).not.toHaveProperty('_steer');
     },
   );
 

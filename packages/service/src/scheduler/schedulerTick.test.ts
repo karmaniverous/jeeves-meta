@@ -125,3 +125,22 @@ it(
     await expect(firstQueued()).resolves.toBeDefined();
   },
 );
+
+it(
+  'queues a meta whose last rebuild failed',
+  {
+    meta: {
+      harm: 'silent-failure',
+      catches: 'A rebuild that failed once is never tried again.',
+    },
+  },
+  async () => {
+    const failed = createTestMeta(dir, {
+      _builder: 'brief',
+      _phaseState: { architect: 'fresh', builder: 'failed', critic: 'stale' },
+      _error: { step: 'builder', code: 'FAILED', message: 'x' },
+    });
+    start(makeTestWatcher([failed]));
+    await expect(firstQueued()).resolves.toBeDefined();
+  },
+);

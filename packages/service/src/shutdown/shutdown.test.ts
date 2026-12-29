@@ -28,6 +28,7 @@ it(
     queue.enqueue('/a/.meta');
     queue.enqueue('/b/.meta');
     void queue.processQueue(async ({ path }) => {
+      order.push(`started ${path}`);
       await new Promise<void>((resolve) => (save = resolve));
       order.push(`saved ${path}`);
     });
@@ -47,6 +48,11 @@ it(
     await new Promise((r) => setTimeout(r, 20));
     save();
     await done;
-    expect(order).toEqual(['aborted', 'saved /a/.meta', 'exited']);
+    expect(order).toEqual([
+      'started /a/.meta',
+      'aborted',
+      'saved /a/.meta',
+      'exited',
+    ]);
   },
 );

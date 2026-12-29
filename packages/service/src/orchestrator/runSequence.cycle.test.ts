@@ -165,28 +165,6 @@ describe('one sequence, one full cycle', () => {
 });
 
 it(
-  'tries a failed phase again and clears its error',
-  {
-    meta: {
-      harm: 'silent-failure',
-      catches: 'A rebuild that failed once is never tried again.',
-    },
-  },
-  async () => {
-    f.write(
-      owingBuilder({
-        _phaseState: { architect: 'fresh', builder: 'failed', critic: 'stale' },
-        _error: { step: 'builder', code: 'FAILED', message: 'x' },
-      }),
-    );
-    f.answer(BUILD, 'feedback');
-    await f.run();
-    expect(f.stored()._content).toBe('built');
-    expect(f.stored()._error).toBeUndefined();
-  },
-);
-
-it(
   "keeps a meta's settings when the build answers with some of its own",
   {
     meta: {
