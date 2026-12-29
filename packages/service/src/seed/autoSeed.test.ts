@@ -58,7 +58,7 @@ describe('autoSeedPass', () => {
       meta: {
         harm: 'silent-failure',
         catches:
-          'A seed rule creates no metas, or creates them in the wrong folder or without its steer, and nothing says so.',
+          'A seed rule creates no metas, or creates them in the wrong folder or without its settings, and nothing says so.',
       },
     },
     async () => {
@@ -77,16 +77,21 @@ describe('autoSeedPass', () => {
       });
 
       const rules: AutoSeedRule[] = [
-        { match: `${testRoot}/*/**`, parentDepth: 1, steer: 'be brief' },
+        {
+          match: `${testRoot}/*/**`,
+          parentDepth: 1,
+          steer: 's',
+          crossRefs: ['/x'],
+        },
       ];
       const logger = createMockLogger();
       const result = await autoSeedPass(rules, watcher, logger);
 
       expect(result.seeded).toBe(2);
       for (const dir of [dirA, dirB])
-        expect(readFileSync(join(dir, '.meta', 'meta.json'), 'utf8')).toContain(
-          '"_steer": "be brief"',
-        );
+        expect(
+          JSON.parse(readFileSync(join(dir, '.meta', 'meta.json'), 'utf8')),
+        ).toMatchObject({ _steer: 's', _crossRefs: ['/x'] });
     },
   );
 

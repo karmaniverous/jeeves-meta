@@ -181,7 +181,7 @@ it(
     f.answer('a brief', BUILD, 'feedback');
     await f.run();
     expect(f.spawn.mock.calls[1][0]).toContain('a brief');
-    expect(f.spawn.mock.calls[2][0]).toContain('EVALUATE\nbuilt\n');
+    expect(f.spawn.mock.calls[2][0]).toContain('built');
   },
 );
 

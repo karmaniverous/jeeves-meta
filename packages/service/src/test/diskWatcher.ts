@@ -13,6 +13,9 @@ import { vi } from 'vitest';
 import type { WatcherClient } from '../interfaces/index.js';
 import { normalizePath } from '../normalizePath.js';
 
+/** `matchesGlob` skips dot names such as `.meta`; the real watcher doesn't. */
+const undot = (path: string) => path.replaceAll('/.', '/');
+
 /**
  * Create the watcher.
  *
@@ -26,7 +29,9 @@ export function makeDiskWatcher(root: string): WatcherClient {
       const files = readdirSync(root, { withFileTypes: true, recursive: true })
         .filter((e) => e.isFile())
         .map((e) => normalizePath(join(e.parentPath, e.name)))
-        .filter((file) => globs.some((g) => posix.matchesGlob(file, g)))
+        .filter((file) =>
+          globs.some((g) => posix.matchesGlob(undot(file), undot(g))),
+        )
         .sort();
       return Promise.resolve(walks++ % 2 ? files.reverse() : files);
     },
