@@ -48,34 +48,11 @@ export const toolCall = (name: string): FakeMessage => ({
   arguments: {},
 });
 
-/** A `toolCall` block calling `name` through the deferred-tool wrapper. */
-export const wrappedToolCall = (name: string): FakeMessage => ({
-  type: 'toolCall',
-  id: `toolu_wrapped_${name}`,
-  name: 'tool_call',
-  arguments: { id: name, args: {} },
-});
-
 /** An assistant message holding the given content blocks. */
 export const assistant = (...content: FakeMessage[]): FakeMessage => ({
   role: 'assistant',
   content,
   stopReason: 'toolUse',
-});
-
-/** The `role: "custom"` message that records a wrapped nested call. */
-export const nestedCall = (name: string): FakeMessage => ({
-  role: 'custom',
-  customType: 'openclaw.nested-tool.v1',
-  content: [
-    {
-      type: 'toolCall',
-      id: `tool_call:toolu_wrapped_${name}:${name}:1`,
-      name,
-      arguments: {},
-      parentToolCallId: `toolu_wrapped_${name}`,
-    },
-  ],
 });
 
 /** A yielded session's history: its last assistant message yields. */

@@ -27,20 +27,17 @@ import type { SequenceResult } from '../orchestrator/sequenceTypes.js';
 import type { ProgressEvent } from '../progress/index.js';
 import type { QueueOrigin } from '../queue/index.js';
 import { SequenceGuard } from '../queue/sequenceGuard.js';
-import { type ServiceConfig, serviceConfigSchema } from '../schema/config.js';
+import type { ServiceConfig } from '../schema/config.js';
 import type { MetaJson } from '../schema/index.js';
 import {
   type FakeGateway,
   type FakeGatewayScript,
   installFakeGateway,
 } from './fakeGateway.js';
+import { makeTestConfig } from './testConfig.js';
 
 /** A service config with the schema's defaults. */
-export const PHASE_CONFIG: ServiceConfig = serviceConfigSchema.parse({
-  watcherUrl: 'http://localhost:3456',
-  gatewayUrl: 'http://127.0.0.1:18789',
-  metaProperty: { _meta: 'current' },
-});
+export const PHASE_CONFIG: ServiceConfig = makeTestConfig();
 
 const silentLogger: MinimalLogger = {
   debug: () => undefined,

@@ -1,9 +1,8 @@
 /**
  * Response schemas of the jeeves-meta API, field for field as the 0.19.0
- * handlers send them and as `wire-0.19.0.json` recorded them (Decision
- * 200): metas, seeding, unlocking and config. Those of synthesis and the
- * queue are in `synthesisResponses`. Bodies that carry `meta.json` content
- * are loose objects. Pure.
+ * handlers send them (Decision 200): metas, seeding, unlocking and config.
+ * Those of synthesis and the queue are in `synthesisResponses`. Bodies that
+ * carry `meta.json` content are loose objects. Pure.
  *
  * @module catalog/responses
  */

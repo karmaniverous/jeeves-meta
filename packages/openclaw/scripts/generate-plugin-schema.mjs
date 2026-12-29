@@ -1,42 +1,51 @@
 /**
- * Generates the configSchema in openclaw.plugin.json from the Zod schema.
+ * Writes the parts of openclaw.plugin.json that the code decides: the
+ * settings, from the Zod schema, and the tools, from what the plugin
+ * registers. OpenClaw offers no tool that the manifest doesn't list.
  *
- * Run via: node scripts/generate-plugin-schema.mjs
- * Wired into build via the generate-schema npm script (called after build:plugin).
+ * The plugin is loaded here with no settings, as OpenClaw does at install
+ * time, so a build fails when it can't start that way.
+ *
+ * Run via: npm run generate-schema (part of the build, after build:plugin).
  */
 
-/* global console */
+/* global console, process */
 
 import { readFileSync, writeFileSync } from 'node:fs';
-import path from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, URL } from 'node:url';
 
+import { format, resolveConfig } from 'prettier';
 import { toJSONSchema } from 'zod';
 
-import { formatPluginManifest } from './format-plugin-manifest.mjs';
+import register, { pluginConfigSchema } from '../dist/index.js';
 
-const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-const PLUGIN_JSON = path.join(ROOT, 'openclaw.plugin.json');
+const file = fileURLToPath(new URL('../openclaw.plugin.json', import.meta.url));
 
-// Import the schema from the built dist output
-import { pluginConfigSchema } from '../dist/index.js';
+const configSchema = toJSONSchema(pluginConfigSchema);
+// The plugin config UI uses neither.
+delete configSchema.$schema;
+delete configSchema.required;
 
-// Generate JSON Schema from Zod
-const jsonSchema = toJSONSchema(pluginConfigSchema);
+delete process.env.JEEVES_CONFIG_ROOT;
+const tools = [];
+register({
+  config: {},
+  logger: { warn: () => undefined },
+  registerTool: (tool) => {
+    tools.push(tool.name);
+  },
+});
 
-// Remove $schema — not needed in plugin.json
-delete jsonSchema.$schema;
+const manifest = JSON.parse(readFileSync(file, 'utf8'));
+manifest.configSchema = configSchema;
+manifest.contracts.tools = tools;
 
-// Remove required array — the plugin config UI does not use required,
-// and the hand-written schema had no required field.
-delete jsonSchema.required;
-
-// Patch plugin.json in place
-const plugin = JSON.parse(readFileSync(PLUGIN_JSON, 'utf8'));
-plugin.configSchema = jsonSchema;
-// Emit Prettier-formatted output so a build is a no-op on a clean tree (#222).
-writeFileSync(PLUGIN_JSON, await formatPluginManifest(plugin, PLUGIN_JSON));
-
+// Formatted, so that a build of a clean tree changes nothing (#222).
+const text = await format(JSON.stringify(manifest), {
+  ...(await resolveConfig(file)),
+  filepath: file,
+});
+writeFileSync(file, text);
 console.log(
-  'Generated configSchema in openclaw.plugin.json from src/pluginConfigSchema.ts',
+  'Generated configSchema and contracts.tools in openclaw.plugin.json',
 );

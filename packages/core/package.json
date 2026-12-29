@@ -4,7 +4,6 @@
     "zod": "^4.6"
   },
   "devDependencies": {
-    "@seriousme/openapi-schema-validator": "^2.12.0",
     "tsx": "^4.23.16",
     "zod-openapi": "^6.0.3"
   },
@@ -34,7 +33,7 @@
     "url": "git+https://github.com/karmaniverous/jeeves-meta.git"
   },
   "scripts": {
-    "build": "rimraf dist && rollup --config rollup.config.ts --configPlugin \"typescript={incremental:false,outputToFilesystem:false}\"",
+    "build": "npm run openapi && rimraf dist && rollup --config rollup.config.ts --configPlugin \"typescript={incremental:false,outputToFilesystem:false}\"",
     "changelog": "repo-tools changelog",
     "lint": "eslint .",
     "lint:fix": "eslint --fix .",

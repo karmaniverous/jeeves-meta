@@ -6,8 +6,4 @@
  */
 import { createReleaseItConfig } from '@karmaniverous/repo-tools/release-it';
 
-export default createReleaseItConfig({
-  cwd: import.meta.dirname,
-  // openapi.json carries the version, and dist inlines it.
-  afterBump: ['npm run openapi'],
-});
+export default createReleaseItConfig({ cwd: import.meta.dirname });

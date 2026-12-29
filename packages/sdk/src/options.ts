@@ -55,7 +55,7 @@ const NULL_BODY_STATUSES = new Set([101, 204, 205, 304]);
  * @param errorTexts - Where non-2xx body texts are kept.
  * @returns A `typeof fetch` that calls `fetchImpl`.
  */
-export function captureErrorText(
+function captureErrorText(
   fetchImpl: FetchLike,
   errorTexts: WeakMap<Headers, string>,
 ): typeof fetch {

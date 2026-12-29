@@ -31,11 +31,21 @@ afterEach(() => {
   rmSync(dir, { recursive: true, force: true });
 });
 
-it('spawns without a completion handoff to the main session', async () => {
-  const gateway = installFakeGateway({ output: 'out' });
-  await new GatewayExecutor({ workspaceDir: dir, pollIntervalMs: 1 }).spawn(
-    'task',
-  );
-  const spawns = gateway.calls.filter((c) => c.tool === 'sessions_spawn');
-  expect(spawns.map((c) => c.args.expectsCompletionMessage)).toEqual([false]);
-});
+it(
+  'spawns without a completion handoff to the main session',
+  {
+    meta: {
+      harm: 'money',
+      catches:
+        'The end of every phase also wakes the main session, which pays for a full turn each time.',
+    },
+  },
+  async () => {
+    const gateway = installFakeGateway({ output: 'out' });
+    await new GatewayExecutor({ workspaceDir: dir, pollIntervalMs: 1 }).spawn(
+      'task',
+    );
+    const spawns = gateway.calls.filter((c) => c.tool === 'sessions_spawn');
+    expect(spawns.map((c) => c.args.expectsCompletionMessage)).toEqual([false]);
+  },
+);

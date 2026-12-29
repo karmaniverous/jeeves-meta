@@ -106,27 +106,6 @@ async function scan(
 }
 
 /**
- * Detect changes on one meta and persist what was found: the invalidated
- * phase state, any lifted rejection, and any missing baseline. Under the
- * meta's lock, as the Tier 2 pass takes it; a locked meta is skipped.
- *
- * @param node - The meta's node.
- * @param deps - Config, watcher and logger.
- * @returns The phase it now owes, or null.
- */
-export async function scanMeta(
-  node: MetaNode,
-  deps: Tier2Deps,
-): Promise<TickCandidate | null> {
-  if (!acquireLock(node.metaPath)) return null;
-  try {
-    return (await scan(node, deps, false)).hit;
-  } finally {
-    releaseLock(node.metaPath);
-  }
-}
-
-/**
  * Run the Tier 2 pass over the scheduler's candidates: fully fresh and
  * rejected metas, stalest first, up to `tier2ScanLimit`, stopping at the
  * first that owes a phase or at the deadline. A locked meta, and one a

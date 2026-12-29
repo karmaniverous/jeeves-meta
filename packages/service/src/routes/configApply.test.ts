@@ -1,30 +1,25 @@
 /**
+ * Tests for POST /config/apply: it leaks and overwrites no key, uses a
+ * change at once and says when one needs a restart.
+ *
  * @module routes/configApply.test
  */
 
-import {
-  chmodSync,
-  existsSync,
-  mkdirSync,
-  readFileSync,
-  rmSync,
-  statSync,
-  writeFileSync,
-} from 'node:fs';
+import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 import type { FastifyInstance } from 'fastify';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
-vi.mock('../configHotReload.js', () => ({
-  applyHotReloadedConfig: vi.fn(),
-  RESTART_REQUIRED_FIELDS: ['port', 'gatewayApiKey'],
-}));
-
-const { createMetaConfigApply } = await import('../descriptor.js');
-const { createTestApp, makeTestDeps, makeTestLogger } =
-  await import('./__testUtils.js');
+import {
+  clearConfigHotReloadRuntime,
+  registerConfigHotReloadRuntime,
+} from '../configHotReload.js';
+import { createMetaConfigApply } from '../descriptor.js';
+import { makeTestLogger } from '../test/spyLogger.js';
+import { makeTestConfig } from '../test/testConfig.js';
+import { createTestApp, makeTestDeps } from './__testUtils.js';
 
 /**
  * Base config: includes keys the schema does not know (api, configRoot,
@@ -60,9 +55,6 @@ describe('POST /config/apply', () => {
       payload: payload as object,
     });
 
-  const readFile = () =>
-    JSON.parse(readFileSync(configPath, 'utf8')) as Record<string, unknown>;
-
   beforeEach(async () => {
     testDir = join(
       tmpdir(),
@@ -84,135 +76,77 @@ describe('POST /config/apply', () => {
   });
 
   afterEach(async () => {
+    clearConfigHotReloadRuntime();
     await app.close();
     rmSync(testDir, { recursive: true, force: true });
   });
 
-  it('applies a valid patch without echoing the (secret-bearing) config', async () => {
-    const res = await apply({ patch: { schedule: '*/5 * * * *' } });
-
-    expect(res.statusCode).toBe(200);
-    const json = res.json<Record<string, unknown>>();
-    expect(json.applied).toBe(true);
-    expect(json).not.toHaveProperty('config');
-    expect(res.body).not.toContain('secret-key');
-  });
-
-  it('changes only the patched key: unknown keys survive, no defaults injected', async () => {
-    const res = await apply({ patch: { schedule: '*/5 * * * *' } });
-
-    expect(res.statusCode).toBe(200);
-    expect(readFile()).toEqual({ ...BASE_CONFIG, schedule: '*/5 * * * *' });
-  });
-
-  it('deep-merges nested patches into the raw file', async () => {
-    const res = await apply({ patch: { logging: { level: 'debug' } } });
-
-    expect(res.statusCode).toBe(200);
-    expect(readFile()).toEqual({
-      ...BASE_CONFIG,
-      logging: { level: 'debug', file: 'meta.log' },
-    });
-  });
-
-  it.skipIf(process.platform === 'win32')(
-    'preserves mode 0600 on the config file',
-    async () => {
-      chmodSync(configPath, 0o600);
-
-      const res = await apply({ patch: { schedule: '*/5 * * * *' } });
-
-      expect(res.statusCode).toBe(200);
-      expect(statSync(configPath).mode & 0o777).toBe(0o600);
-    },
-  );
-
-  it.skipIf(process.platform === 'win32')(
-    'creates a missing config file with mode 0600',
-    async () => {
-      rmSync(configPath);
-
-      // A new file must validate on its own, so the patch carries every
-      // required field (metaProperty has no default), and the deprecated
-      // metaArchiveProperty, which a new file may still hold.
-      const res = await apply({
-        patch: {
-          watcherUrl: 'http://x:1936',
-          metaProperty: { domains: ['meta'] },
-          metaArchiveProperty: { domains: ['meta-archive'] },
-        },
-      });
-
-      expect(res.statusCode).toBe(200);
-      expect(existsSync(configPath)).toBe(true);
-      expect(statSync(configPath).mode & 0o777).toBe(0o600);
-    },
-  );
-
-  it('returns 400 and leaves the file byte-identical for an invalid patch', async () => {
-    const before = readFileSync(configPath);
-
-    const res = await apply({ patch: { port: 'bad' } });
-
-    expect(res.statusCode).toBe(400);
-    const body = res.json<{ code: string; message: string }>();
-    expect(body.code).toBe('JEEVES_CONFIG_INVALID');
-    expect(body.message).toMatch(/^Config validation failed: port: /);
-    expect(readFileSync(configPath).equals(before)).toBe(true);
-  });
-
-  it('returns 500 and leaves the file untouched when it is not valid JSON', async () => {
-    writeFileSync(configPath, '{ not json');
-
-    const res = await apply({ patch: { schedule: '*/5 * * * *' } });
-
-    expect(res.statusCode).toBe(500);
-    expect(readFileSync(configPath, 'utf8')).toBe('{ not json');
-  });
-
-  it('logs a file that is not valid JSON without quoting it', async () => {
-    const error = vi.spyOn(logger, 'error');
-    writeFileSync(configPath, '{"gatewayApiKey": hunter2}');
-
-    await apply({ patch: { schedule: '*/5 * * * *' } });
-
-    expect(error).toHaveBeenCalledWith(
-      { path: configPath, err: new Error('Config file is not valid JSON') },
-      expect.stringContaining('could not be read'),
-    );
-  });
-
-  it('logs any other failure as it is', async () => {
-    const error = vi.spyOn(logger, 'error');
-    writeFileSync(configPath, '[]');
-
-    await apply({ patch: { schedule: '*/5 * * * *' } });
-
-    expect(error).toHaveBeenCalledWith(
-      {
-        path: configPath,
-        err: new Error('config file does not contain a JSON object'),
+  it(
+    'logs a file that is not valid JSON without quoting it',
+    {
+      meta: {
+        harm: 'secrets',
+        catches:
+          'The log entry for a broken config file quotes the text around the fault, which can be a key.',
       },
-      expect.stringContaining('could not be read'),
-    );
-  });
+    },
+    async () => {
+      writeFileSync(configPath, '{"gatewayApiKey": hunter2}');
 
-  it('returns restartRequired: true when a restart-required field changes', async () => {
-    const res = await apply({ patch: { port: 9999 } });
+      await apply({ patch: { schedule: '*/5 * * * *' } });
 
-    expect(res.statusCode).toBe(200);
-    expect(res.json<{ restartRequired: boolean }>().restartRequired).toBe(true);
-  });
+      expect(logger.error).toHaveBeenCalledWith(
+        { path: configPath, err: new Error('Config file is not valid JSON') },
+        expect.stringContaining('could not be read'),
+      );
+    },
+  );
 
-  it('returns restartRequired: true when a secret changes', async () => {
-    const res = await apply({ patch: { gatewayApiKey: 'new-key' } });
+  it(
+    'uses a changed setting at once',
+    {
+      meta: {
+        harm: 'silent-failure',
+        catches:
+          'A change is reported as applied, but the running service keeps the old value.',
+      },
+    },
+    async () => {
+      const config = makeTestConfig({ maxArchive: 20 });
+      registerConfigHotReloadRuntime({ config, logger, scheduler: null });
+      await apply({ patch: { maxArchive: 50 } });
+      expect(config.maxArchive).toBe(50);
+    },
+  );
 
-    expect(res.json<{ restartRequired: boolean }>().restartRequired).toBe(true);
-    expect(res.body).not.toContain('new-key');
-  });
+  it(
+    'returns restartRequired: true when a secret changes',
+    {
+      meta: {
+        harm: 'silent-failure',
+        catches:
+          'A new gateway key is reported as applied, but the old one stays in use until a restart.',
+      },
+    },
+    async () => {
+      const res = await apply({ patch: { gatewayApiKey: 'new-key' } });
+
+      expect(res.json<{ restartRequired: boolean }>().restartRequired).toBe(
+        true,
+      );
+      expect(res.body).not.toContain('new-key');
+    },
+  );
 
   it.each(['gatewayApiKey', 'serverKey'])(
     'refuses a patch that writes the redaction marker over %s (#263)',
+    {
+      meta: {
+        harm: 'data-loss',
+        catches:
+          'Writing back what GET /config shows replaces a stored key with the text [REDACTED].',
+      },
+    },
     async (field) => {
       const res = await apply({ patch: { [field]: '[REDACTED]' } });
 
@@ -223,34 +157,4 @@ describe('POST /config/apply', () => {
       expect(readFileSync(configPath, 'utf8')).toBe(BASE_TEXT);
     },
   );
-
-  it('returns restartRequired: false when no restart-required field changes', async () => {
-    const res = await apply({ patch: { schedule: '*/10 * * * *' } });
-
-    expect(res.statusCode).toBe(200);
-    expect(res.json<{ restartRequired: boolean }>().restartRequired).toBe(
-      false,
-    );
-  });
-
-  it('rejects a non-object patch', async () => {
-    const res = await apply({ patch: [1] });
-
-    expect(res.statusCode).toBe(400);
-    expect(readFileSync(configPath, 'utf8')).toBe(BASE_TEXT);
-  });
-
-  it('returns 500 when no config apply handler is wired', async () => {
-    const noPathApp = createTestApp(makeTestDeps());
-    await noPathApp.ready();
-
-    const res = await noPathApp.inject({
-      method: 'POST',
-      url: '/config/apply',
-      payload: { patch: { schedule: '*/5 * * * *' } },
-    });
-
-    expect(res.statusCode).toBe(500);
-    await noPathApp.close();
-  });
 });

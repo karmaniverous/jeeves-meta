@@ -49,7 +49,7 @@ const ENDPOINTS = META_CATALOG.entries.map(
     path,
     description,
   }),
-) as unknown as Descriptors;
+) as Descriptors;
 
 /** Union of all endpoint names. */
 type Name = (typeof ENDPOINTS)[number]['name'];

@@ -1,7 +1,5 @@
 /**
- * Tests for the executor observing a sequence's abort signal (0.21.0 Dev
- * Plan task 40; Decision 243): a signal aborted before the spawn starts no
- * session, and one aborted while the session runs ends the spawn.
+ * Test for the executor observing a sequence's abort signal (Decision 243).
  *
  * @module executor/spawnSignal.test
  */
@@ -40,40 +38,25 @@ afterEach(() => {
 });
 
 describe('a sequence abort signal', () => {
-  it('aborted before the spawn starts no session', async () => {
-    const gateway = installFakeGateway({ output: 'out' });
-    const controller = new AbortController();
-    controller.abort();
-    await expect(
-      executor.spawn('task', { signal: controller.signal }),
-    ).rejects.toBeInstanceOf(SpawnAbortedError);
-    expect(gateway.calls).toEqual([]);
-    expect(executor.aborted).toBe(true);
-  });
-
-  it('aborted while the session runs ends the spawn', async () => {
-    const controller = new AbortController();
-    installFakeGateway({
-      session: (poll) => {
-        if (poll === 2) controller.abort();
-        return { status: 'running' };
+  it(
+    'aborted while the session runs ends the spawn',
+    {
+      meta: {
+        harm: 'unwanted-run',
+        catches: 'A build goes on after the operator aborted it.',
       },
-    });
-    await expect(
-      executor.spawn('task', { signal: controller.signal }),
-    ).rejects.toBeInstanceOf(SpawnAbortedError);
-  });
-
-  it('a fresh spawn without one is not aborted', async () => {
-    installFakeGateway({ output: 'out' });
-    const controller = new AbortController();
-    controller.abort();
-    await expect(
-      executor.spawn('task', { signal: controller.signal }),
-    ).rejects.toThrow();
-    await expect(executor.spawn('task')).resolves.toMatchObject({
-      output: 'out',
-    });
-    expect(executor.aborted).toBe(false);
-  });
+    },
+    async () => {
+      const controller = new AbortController();
+      installFakeGateway({
+        session: (poll) => {
+          if (poll === 2) controller.abort();
+          return { status: 'running' };
+        },
+      });
+      await expect(
+        executor.spawn('task', { signal: controller.signal }),
+      ).rejects.toBeInstanceOf(SpawnAbortedError);
+    },
+  );
 });

@@ -26,27 +26,6 @@ export interface InferenceRuleSpec {
   renderAs?: string;
 }
 
-/** Request shape for watcher scan queries. */
-export interface WatcherScanRequest {
-  filter: Record<string, unknown>;
-  limit?: number;
-  cursor?: string;
-  fields?: string[];
-  countOnly?: boolean;
-}
-
-/** A single point returned from watcher scan. */
-export interface WatcherScanPoint {
-  id?: string | number;
-  payload?: Record<string, unknown>;
-}
-
-/** Response shape for watcher scan queries. */
-export interface WatcherScanResult {
-  points: WatcherScanPoint[];
-  cursor: string | null;
-}
-
 /**
  * Interface for watcher HTTP operations.
  *
@@ -68,19 +47,4 @@ export interface WatcherClient {
    * @returns Promise resolving to array of matching file paths.
    */
   walk(globs: string[]): Promise<string[]>;
-
-  /**
-   * Run a filter-only point scan against the watcher index.
-   *
-   * Unused by the service since 0.21.0, which reads archives from disk.
-   * Kept, optional, for test doubles that define it: the wire harness's
-   * watcher double, which answers 0.19.0's archive scans when
-   * `scripts/capture-wire.ts` runs it at that tag, and the route tests'
-   * `makeTestWatcher`, whose `scan` mock `metas.archive.test.ts` asserts is
-   * never called.
-   *
-   * @param request - Scan filter, pagination, and projection options.
-   * @returns Matching points and the next cursor.
-   */
-  scan?(request: WatcherScanRequest): Promise<WatcherScanResult>;
 }

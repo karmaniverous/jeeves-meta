@@ -1,8 +1,8 @@
 /**
  * Shared test utilities for route test files.
  *
- * Provides factories for RouteDeps, logger mocks, watcher mocks, and
- * filesystem-based meta fixtures. Eliminates duplication across 9+ test files.
+ * Provides factories for RouteDeps, watcher mocks, and filesystem-based meta
+ * fixtures.
  *
  * @module routes/__testUtils
  */
@@ -11,41 +11,19 @@ import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 import type { FastifyInstance } from 'fastify';
-import { type Logger, pino } from 'pino';
+import { pino } from 'pino';
 import { vi } from 'vitest';
 
 import { MetaCache } from '../cache.js';
 import type { WatcherClient } from '../interfaces/index.js';
 import { SynthesisQueue } from '../queue/index.js';
-import { DEFAULT_TEMPLATE_STRINGS } from '../schema/config.js';
 import { createServer } from '../server.js';
+import { makeTestLogger } from '../test/spyLogger.js';
+import { makeTestConfig } from '../test/testConfig.js';
 import type { RouteDeps, ServiceStats } from './index.js';
 
 /** Default service config for tests. */
-const DEFAULT_TEST_CONFIG: RouteDeps['config'] = {
-  watcherUrl: 'http://localhost:3456',
-  gatewayUrl: 'http://127.0.0.1:18789',
-  depthWeight: 0.5,
-  architectEvery: 10,
-  maxArchive: 20,
-  maxLines: 500,
-  thinking: 'low',
-  skipUnchanged: true,
-  metaProperty: {},
-  metaArchiveProperty: {},
-  port: 1938,
-  schedule: '*/30 * * * *',
-  watcherHealthIntervalMs: 60000,
-  tier2ScanLimit: 50,
-  logging: { level: 'info' },
-  autoSeed: [],
-  stagingRetries: 10,
-  stagingRetryDelayMs: 250,
-  previewDeltaFilesCap: 50,
-  serverUrl: 'http://127.0.0.1:1934',
-  templates: { ...DEFAULT_TEMPLATE_STRINGS },
-  emptyBriefRetries: 3,
-};
+const DEFAULT_TEST_CONFIG = makeTestConfig();
 
 /** Default service stats for tests. */
 const DEFAULT_TEST_STATS: ServiceStats = {
@@ -55,20 +33,6 @@ const DEFAULT_TEST_STATS: ServiceStats = {
   lastCycleDurationMs: null,
   lastCycleAt: null,
 };
-
-/** Create a mock pino logger with all standard methods. */
-export function makeTestLogger(): Logger {
-  return {
-    info: vi.fn(),
-    warn: vi.fn(),
-    error: vi.fn(),
-    debug: vi.fn(),
-    fatal: vi.fn(),
-    trace: vi.fn(),
-    child: vi.fn(),
-    level: 'info',
-  } as unknown as Logger;
-}
 
 /** Overrides for makeTestDeps — config can be partially specified. */
 type TestDepsOverrides = Omit<Partial<RouteDeps>, 'config'> & {
@@ -85,7 +49,7 @@ export function makeTestDeps(overrides: TestDepsOverrides = {}): RouteDeps {
     },
     logger: rest.logger ?? makeTestLogger(),
     queue: rest.queue ?? new SynthesisQueue(makeTestLogger()),
-    watcher: rest.watcher ?? ({} as RouteDeps['watcher']),
+    watcher: rest.watcher ?? makeTestWatcher(),
     scheduler: rest.scheduler ?? null,
     stats: rest.stats ?? { ...DEFAULT_TEST_STATS },
     cache: rest.cache ?? new MetaCache(),
@@ -98,18 +62,13 @@ export function makeTestDeps(overrides: TestDepsOverrides = {}): RouteDeps {
  * Create a mock WatcherClient that resolves walk() with given paths.
  *
  * @param metaJsonPaths - Paths to return from walk().
- * @param scan - Optional custom scan mock (defaults to empty results).
  */
-export function makeTestWatcher(
-  metaJsonPaths: string[] = [],
-  scan: WatcherClient['scan'] = vi
-    .fn()
-    .mockResolvedValue({ points: [], cursor: null }),
-): WatcherClient {
+export function makeTestWatcher(metaJsonPaths: string[] = []): WatcherClient {
   return {
-    walk: vi.fn().mockResolvedValue(metaJsonPaths),
-    registerRules: vi.fn().mockResolvedValue(undefined),
-    scan,
+    walk: vi.fn<WatcherClient['walk']>().mockResolvedValue(metaJsonPaths),
+    registerRules: vi
+      .fn<WatcherClient['registerRules']>()
+      .mockResolvedValue(undefined),
   };
 }
 

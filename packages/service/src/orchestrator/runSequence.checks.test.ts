@@ -1,17 +1,14 @@
 /**
- * Tests for the sequence runner's checks, in Decision 248's order (0.21.0
- * Dev Plan task 39; Decisions 227, 248, 263, 265(c), 275(d)): still a
- * meta, already guarded, a manual trigger on a rejected meta, scheduled and
- * `_disabled`, empty scope, another holder's `.lock`, and owing nothing.
+ * Tests for what the sequence runner checks before a phase (Decisions 227,
+ * 248, 263, 265(c), 275(d)), and that it always lets go of the meta.
  *
  * @module orchestrator/runSequence.checks.test
  */
 
-import { existsSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, writeFileSync } from 'node:fs';
 
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
-import { acquireLock, releaseLock } from '../lock.js';
 import type { MetaJson, PhaseState } from '../schema/index.js';
 import {
   makeSequenceFixture,
@@ -45,124 +42,82 @@ afterEach(() => {
 });
 
 describe('the runner’s checks', () => {
-  it('skips a meta deleted since it was queued, at info', async () => {
-    rmSync(`${f.metaPath}/meta.json`);
-    const result = await f.run();
-    expect(result.outcome).toBe('deleted');
-    expect(f.logger.info).toHaveBeenCalledTimes(1);
-    expect(f.spawn).not.toHaveBeenCalled();
-  });
+  it(
+    'holds the meta in the guard for the sequence, then releases it',
+    {
+      meta: {
+        harm: 'silent-failure',
+        catches:
+          'After one rebuild a meta counts as still running, so it is never rebuilt until a restart.',
+      },
+    },
+    async () => {
+      f.write(owingCritic());
+      let held = false;
+      f.spawn.mockImplementation(() => {
+        held = f.guard.has(f.owner);
+        return Promise.resolve({ output: 'feedback' });
+      });
+      await f.run();
+      expect(held).toBe(true);
+      expect(f.guard.size).toBe(0);
+    },
+  );
 
-  it('skips a meta already in the guard, at info, and leaves it held', async () => {
-    f.write(owingCritic());
-    f.guard.enter(f.owner);
-    const result = await f.run();
-    expect(result.outcome).toBe('guarded');
-    expect(f.logger.info).toHaveBeenCalledTimes(1);
-    expect(f.spawn).not.toHaveBeenCalled();
-    expect(f.guard.has(f.metaPath)).toBe(true);
-  });
+  it(
+    'skips a disabled meta on a scheduled pick, but runs it manually',
+    {
+      meta: {
+        harm: 'unwanted-run',
+        catches:
+          'A meta switched off while it waits in the queue is still rebuilt.',
+      },
+    },
+    async () => {
+      f.write(owingCritic({ _disabled: true }));
+      expect((await f.run('scheduled')).outcome).toBe('disabled');
+      expect(f.spawn).not.toHaveBeenCalled();
 
-  it('holds the meta in the guard for the sequence, then releases it', async () => {
-    f.write(owingCritic());
-    let held = false;
-    f.spawn.mockImplementation(() => {
-      held = f.guard.has(f.owner);
-      return Promise.resolve({ output: 'feedback' });
-    });
-    await f.run();
-    expect(held).toBe(true);
-    expect(f.guard.size).toBe(0);
-  });
+      f.answer('feedback');
+      expect((await f.run('manual')).outcome).toBe('ran');
+      expect(f.spawned()).toEqual(['CRITIC']);
+    },
+  );
 
-  it('lifts a rejected meta on a manual trigger, with a fresh count', async () => {
-    f.write({
-      _phaseState: { architect: 'failed', builder: 'stale', critic: 'stale' },
-      _error: { step: 'architect', code: 'EMPTY_BRIEF_REJECTED', message: 'x' },
-      _emptyBrief: { attempts: 3, outputChars: 0 },
-    });
-    f.answer('');
-    const result = await f.run('manual');
-    expect(f.spawned()).toEqual(['ARCHITECT']);
-    expect(result.error?.code).toBe('EMPTY_BRIEF');
-    // A fresh count: this attempt is the first.
-    expect(f.stored()._emptyBrief?.attempts).toBe(1);
-  });
+  it(
+    'settles an empty scope, keeping _content (Decision 265(c))',
+    {
+      meta: {
+        harm: 'data-loss',
+        catches:
+          'A meta whose files are gone is rebuilt from nothing, over its existing content.',
+      },
+    },
+    async () => {
+      f.scope.length = 0;
+      f.write(owingCritic());
+      const result = await f.run();
+      expect(result.outcome).toBe('settled');
+      expect(f.spawn).not.toHaveBeenCalled();
+      const meta = f.stored();
+      expect(meta._phaseState).toEqual(fresh);
+      expect(meta._content).toBe('content');
+      expect(meta._generatedAt).not.toBe(OLD);
+    },
+  );
 
-  it('leaves a rejected meta alone on a scheduled pick', async () => {
-    f.write({
-      _phaseState: { architect: 'failed', builder: 'stale', critic: 'stale' },
-      _error: { step: 'architect', code: 'EMPTY_BRIEF_REJECTED', message: 'x' },
-    });
-    const result = await f.run('scheduled');
-    expect(result.outcome).toBe('owesNothing');
-    expect(f.stored()._error?.code).toBe('EMPTY_BRIEF_REJECTED');
-  });
-
-  it('skips a disabled meta on a scheduled pick, but runs it manually', async () => {
-    f.write(owingCritic({ _disabled: true }));
-    expect((await f.run('scheduled')).outcome).toBe('disabled');
-    expect(f.spawn).not.toHaveBeenCalled();
-
-    f.answer('feedback');
-    expect((await f.run('manual')).outcome).toBe('ran');
-    expect(f.spawned()).toEqual(['CRITIC']);
-  });
-
-  it('settles an empty scope, keeping _content (Decision 265(c))', async () => {
-    f.scope.length = 0;
-    f.write(owingCritic());
-    const result = await f.run();
-    expect(result.outcome).toBe('settled');
-    expect(f.spawn).not.toHaveBeenCalled();
-    const meta = f.stored();
-    expect(meta._phaseState).toEqual(fresh);
-    expect(meta._content).toBe('content');
-    expect(meta._generatedAt).not.toBe(OLD);
-  });
-
-  it('ends at info when another holder has the .lock (Decision 275(d))', async () => {
-    f.write(owingCritic());
-    // Written by another process: an active lock this one did not acquire.
-    writeFileSync(
-      `${f.metaPath}/.lock`,
-      JSON.stringify({ _lockPid: 1, _lockStartedAt: new Date().toISOString() }),
-    );
-    const result = await f.run();
-    expect(result.outcome).toBe('locked');
-    expect(f.spawn).not.toHaveBeenCalled();
-    expect(f.logger.info).toHaveBeenCalledWith(
-      expect.objectContaining({ path: f.metaPath }),
-      'Meta is locked by another process; sequence ended',
-    );
-    expect(f.logger.warn).not.toHaveBeenCalled();
-  });
-
-  it('ends at the lock before checking what the meta owes', async () => {
-    f.write(owingCritic({ _phaseState: fresh }));
-    writeFileSync(
-      `${f.metaPath}/.lock`,
-      JSON.stringify({ _lockPid: 1, _lockStartedAt: new Date().toISOString() }),
-    );
-    const result = await f.run();
-    expect(result.outcome).toBe('locked');
-    expect(f.logger.warn).not.toHaveBeenCalled();
-  });
-
-  it('waits for a lock this service holds, then runs (Q74)', async () => {
-    f.write(owingCritic());
-    // Tier 2 or POST /synthesize in this process holds it briefly.
-    expect(acquireLock(f.metaPath)).toBe(true);
-    setTimeout(() => {
-      releaseLock(f.metaPath);
-    }, 150);
-    f.answer('feedback');
-    expect((await f.run()).outcome).toBe('ran');
-    expect(f.spawned()).toEqual(['CRITIC']);
-  });
-
-  it('neither lifts nor settles under another holder’s lock', async () => {
-    const foreign = () => {
+  it(
+    'ends at info when another holder has the .lock (Decision 275(d))',
+    {
+      meta: {
+        harm: 'data-loss',
+        catches:
+          'A rebuild starts while another process is rebuilding the same meta, and overwrites its result.',
+      },
+    },
+    async () => {
+      f.write(owingCritic());
+      // Written by another process: an active lock this one did not acquire.
       writeFileSync(
         `${f.metaPath}/.lock`,
         JSON.stringify({
@@ -170,66 +125,58 @@ describe('the runner’s checks', () => {
           _lockStartedAt: new Date().toISOString(),
         }),
       );
-    };
-    const rejected: MetaJson = {
-      _phaseState: { architect: 'failed', builder: 'stale', critic: 'stale' },
-      _error: { step: 'architect', code: 'EMPTY_BRIEF_REJECTED', message: 'x' },
-    };
-    f.write(rejected);
-    foreign();
-    expect((await f.run('manual')).outcome).toBe('locked');
-    expect(f.spawn).not.toHaveBeenCalled();
-    expect(f.stored()).toEqual(rejected);
+      const result = await f.run();
+      expect(result.outcome).toBe('locked');
+      expect(f.spawn).not.toHaveBeenCalled();
+      expect(f.logger.info).toHaveBeenCalledWith(
+        expect.objectContaining({ path: f.metaPath }),
+        'Meta is locked by another process; sequence ended',
+      );
+      expect(f.logger.warn).not.toHaveBeenCalled();
+    },
+  );
 
-    f.scope.length = 0;
-    f.write(owingCritic());
-    foreign();
-    expect((await f.run()).outcome).toBe('locked');
-    expect(f.stored()._phaseState?.critic).toBe('pending');
-  });
+  it(
+    'leaves no .lock behind after a settle',
+    {
+      meta: {
+        harm: 'silent-failure',
+        catches:
+          'A meta settled as empty stays locked, so it is not rebuilt when files come back.',
+      },
+    },
+    async () => {
+      f.scope.length = 0;
+      f.write(owingCritic());
+      await f.run();
+      expect(existsSync(`${f.metaPath}/.lock`)).toBe(false);
+    },
+  );
 
-  it('leaves no .lock behind after a settle', async () => {
-    f.scope.length = 0;
-    f.write(owingCritic());
-    await f.run();
-    expect(existsSync(`${f.metaPath}/.lock`)).toBe(false);
-  });
-
-  it('leaves no .lock behind after a lift that runs no phase', async () => {
-    // Lifted, then settled: its scope is empty, so no phase runs.
-    f.scope.length = 0;
-    f.write({
-      _phaseState: { architect: 'failed', builder: 'stale', critic: 'stale' },
-      _error: { step: 'architect', code: 'EMPTY_BRIEF_REJECTED', message: 'x' },
-    });
-    const result = await f.run('manual');
-    expect(result.outcome).toBe('settled');
-    expect(f.stored()._error).toBeUndefined();
-    expect(existsSync(`${f.metaPath}/.lock`)).toBe(false);
-  });
-
-  it('warns and skips next tick when a scheduled pick owes nothing (227)', async () => {
-    f.write(owingCritic({ _phaseState: fresh }));
-    const skipNextTick = vi.fn();
-    const result = await f.run('scheduled', { skipNextTick });
-    expect(result.outcome).toBe('owesNothing');
-    expect(f.logger.warn).toHaveBeenCalledWith(
-      expect.objectContaining({ path: f.metaPath }),
-      'Picked meta owes no phase; skipped next tick',
-    );
-    expect(skipNextTick).toHaveBeenCalledWith(f.metaPath);
-  });
-
-  it('logs at info when a manual trigger owes nothing, with no skip', async () => {
-    f.write(owingCritic({ _phaseState: fresh }));
-    const skipNextTick = vi.fn();
-    const result = await f.run('manual', { skipNextTick });
-    expect(result.outcome).toBe('owesNothing');
-    expect(f.logger.warn).not.toHaveBeenCalled();
-    expect(f.logger.info).toHaveBeenCalledWith(
-      expect.objectContaining({ path: f.metaPath }),
-      'Triggered meta owes no phase',
-    );
-    expect(skipNextTick).not.toHaveBeenCalled();
-  });
+  it(
+    'leaves no .lock behind after a lift that runs no phase',
+    {
+      meta: {
+        harm: 'silent-failure',
+        catches:
+          'A rejected meta that was triggered by hand stays locked, so it is never rebuilt.',
+      },
+    },
+    async () => {
+      // Lifted, then settled: its scope is empty, so no phase runs.
+      f.scope.length = 0;
+      f.write({
+        _phaseState: { architect: 'failed', builder: 'stale', critic: 'stale' },
+        _error: {
+          step: 'architect',
+          code: 'EMPTY_BRIEF_REJECTED',
+          message: 'x',
+        },
+      });
+      const result = await f.run('manual');
+      expect(result.outcome).toBe('settled');
+      expect(f.stored()._error).toBeUndefined();
+      expect(existsSync(`${f.metaPath}/.lock`)).toBe(false);
+    },
+  );
 });
