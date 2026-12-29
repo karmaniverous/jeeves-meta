@@ -99,8 +99,13 @@ describe('scanTier2', () => {
       },
     },
     async () => {
+      config.tier2ScanLimit = 1;
+      const newer = meta(
+        'newer',
+        built({ _generatedAt: '2026-02-01T00:00:00.000Z' }),
+      );
       const quiet = meta('quiet', built());
-      expect(await run([quiet])).toEqual({
+      expect(await run([newer, quiet])).toEqual({
         hit: null,
         hitMeta: null,
         wrote: true,

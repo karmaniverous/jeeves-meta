@@ -1,6 +1,6 @@
 /**
- * Tests for POST /config/apply: it leaks and overwrites no key, and says
- * when a change needs a restart.
+ * Tests for POST /config/apply: it leaks and overwrites no key, uses a
+ * change at once and says when one needs a restart.
  *
  * @module routes/configApply.test
  */
@@ -10,17 +10,16 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 import type { FastifyInstance } from 'fastify';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
+import {
+  clearConfigHotReloadRuntime,
+  registerConfigHotReloadRuntime,
+} from '../configHotReload.js';
+import { createMetaConfigApply } from '../descriptor.js';
 import { makeTestLogger } from '../test/spyLogger.js';
-
-vi.mock('../configHotReload.js', () => ({
-  applyHotReloadedConfig: vi.fn(),
-  RESTART_REQUIRED_FIELDS: ['port', 'gatewayApiKey'],
-}));
-
-const { createMetaConfigApply } = await import('../descriptor.js');
-const { createTestApp, makeTestDeps } = await import('./__testUtils.js');
+import { makeTestConfig } from '../test/testConfig.js';
+import { createTestApp, makeTestDeps } from './__testUtils.js';
 
 /**
  * Base config: includes keys the schema does not know (api, configRoot,
@@ -77,6 +76,7 @@ describe('POST /config/apply', () => {
   });
 
   afterEach(async () => {
+    clearConfigHotReloadRuntime();
     await app.close();
     rmSync(testDir, { recursive: true, force: true });
   });
@@ -99,6 +99,23 @@ describe('POST /config/apply', () => {
         { path: configPath, err: new Error('Config file is not valid JSON') },
         expect.stringContaining('could not be read'),
       );
+    },
+  );
+
+  it(
+    'uses a changed setting at once',
+    {
+      meta: {
+        harm: 'silent-failure',
+        catches:
+          'A change is reported as applied, but the running service keeps the old value.',
+      },
+    },
+    async () => {
+      const config = makeTestConfig({ maxArchive: 20 });
+      registerConfigHotReloadRuntime({ config, logger, scheduler: null });
+      await apply({ patch: { maxArchive: 50 } });
+      expect(config.maxArchive).toBe(50);
     },
   );
 

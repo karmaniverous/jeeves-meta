@@ -58,7 +58,7 @@ describe('queue routes', () => {
       meta: {
         harm: 'unwanted-run',
         catches:
-          'POST /synthesize/abort answers aborted, but the rebuild goes on.',
+          'POST /synthesize/abort answers aborted but the rebuild goes on, or every later one is aborted too.',
       },
     },
     async () => {
@@ -99,6 +99,8 @@ describe('queue routes', () => {
       });
       expect(signal.aborted).toBe(true);
       expect(abort).toHaveBeenCalledTimes(1);
+      // The next rebuild isn't aborted as well.
+      expect(queue.beginSequence().aborted).toBe(false);
       // The runner records the aborted phase and keeps its lock (273(e)).
       expect(readFileSync(join(metaDir, 'meta.json'), 'utf8')).toBe(meta);
       expect(existsSync(join(metaDir, '.lock'))).toBe(true);

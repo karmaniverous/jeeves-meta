@@ -5,7 +5,7 @@
  * @module seed/autoSeed.test
  */
 
-import { existsSync, mkdirSync, rmSync } from 'node:fs';
+import { mkdirSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
@@ -57,7 +57,8 @@ describe('autoSeedPass', () => {
     {
       meta: {
         harm: 'silent-failure',
-        catches: 'A seed rule creates no metas, and nothing says so.',
+        catches:
+          'A seed rule creates no metas, or creates them in the wrong folder or without its steer, and nothing says so.',
       },
     },
     async () => {
@@ -70,18 +71,22 @@ describe('autoSeedPass', () => {
       const rootFwd = testRoot.replace(/\\/g, '/');
       const watcher = createMockWatcher({
         [`${testRoot}/*/**`]: [
-          `${rootFwd}/a/file1.md`,
-          `${rootFwd}/b/file2.md`,
+          `${rootFwd}/a/docs/file1.md`,
+          `${rootFwd}/b/docs/file2.md`,
         ],
       });
 
-      const rules: AutoSeedRule[] = [{ match: `${testRoot}/*/**` }];
+      const rules: AutoSeedRule[] = [
+        { match: `${testRoot}/*/**`, parentDepth: 1, steer: 'be brief' },
+      ];
       const logger = createMockLogger();
       const result = await autoSeedPass(rules, watcher, logger);
 
       expect(result.seeded).toBe(2);
-      expect(existsSync(join(dirA, '.meta', 'meta.json'))).toBe(true);
-      expect(existsSync(join(dirB, '.meta', 'meta.json'))).toBe(true);
+      for (const dir of [dirA, dirB])
+        expect(readFileSync(join(dir, '.meta', 'meta.json'), 'utf8')).toContain(
+          '"_steer": "be brief"',
+        );
     },
   );
 

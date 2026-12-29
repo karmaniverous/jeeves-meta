@@ -2,7 +2,6 @@
  * Change detection end to end (#259, #171, #258; Decision 238): a change
  * invalidates the meta on its Tier 2 scan, the rebuild records its inputs,
  * and a later scan finds nothing.
- *
  * Real files in a temp dir; the executor answers each phase.
  *
  * @module scheduler/changeDetection.e2e.test
@@ -11,7 +10,6 @@
 import {
   mkdirSync,
   mkdtempSync,
-  readdirSync,
   readFileSync,
   rmSync,
   utimesSync,
@@ -30,6 +28,7 @@ import { buildPhaseCandidates } from '../phaseState/index.js';
 import { SequenceGuard } from '../queue/sequenceGuard.js';
 import type { ServiceConfig } from '../schema/config.js';
 import type { MetaJson } from '../schema/index.js';
+import { makeDiskWatcher } from '../test/diskWatcher.js';
 import { makeTestConfig } from '../test/testConfig.js';
 import { scanTier2 } from './tier2.js';
 
@@ -37,50 +36,26 @@ let root: string;
 let parent: string;
 let child: string;
 let xref: string;
-let builds: number;
-let task: string; // What the last build was asked to do.
+/** What the last architect and the last builder were asked to do. */
+let briefTask: string;
+let task: string;
+let duringBuild: () => Promise<void>;
 let config: ServiceConfig;
-
-/** Every file under a directory, as normalized paths. */
-function listFiles(dir: string): string[] {
-  try {
-    return readdirSync(dir, { withFileTypes: true, recursive: true })
-      .filter((e) => e.isFile())
-      .map((e) => normalizePath(join(e.parentPath, e.name)));
-  } catch {
-    return [];
-  }
-}
-
-const watcher: WatcherClient = {
-  walk: vi.fn((globs: string[]) =>
-    Promise.resolve(
-      globs.flatMap((glob) => {
-        const files = listFiles(
-          glob.startsWith('**') ? root : glob.slice(0, glob.indexOf('/**')),
-        );
-        return glob.endsWith('/.meta/meta.json')
-          ? files.filter((f) => f.endsWith('/.meta/meta.json'))
-          : files;
-      }),
-    ),
-  ),
-  registerRules: vi.fn<WatcherClient['registerRules']>(),
-};
+let watcher: WatcherClient;
 
 const executor: MetaExecutor = {
-  spawn: vi.fn<MetaExecutor['spawn']>((asked, opts) => {
+  spawn: async (asked, opts) => {
     if (opts?.label === 'meta-architect') {
-      return Promise.resolve({ output: 'the brief', tokens: 1 });
+      briefTask = asked;
+      return { output: 'the brief', tokens: 1 };
     }
     if (opts?.label === 'meta-builder') {
-      builds++;
       task = asked;
-      const output = JSON.stringify({ _content: `build ${builds.toString()}` });
-      return Promise.resolve({ output, tokens: 1 });
+      await duringBuild();
+      return { output: '{"_content":"built"}', tokens: 1 };
     }
-    return Promise.resolve({ output: 'feedback', tokens: 1 });
-  }),
+    return { output: 'feedback', tokens: 1 };
+  },
 };
 
 const metaPath = (owner: string) => `${owner}/.meta`;
@@ -124,15 +99,17 @@ const touch = (file: string): void => {
 const tick = () => new Promise((r) => setTimeout(r, 15));
 
 beforeEach(async () => {
-  root = normalizePath(mkdtempSync(join(tmpdir(), 'change-e2e-')));
+  root = normalizePath(mkdtempSync(join(tmpdir(), 'change [e2e] ')));
+  watcher = makeDiskWatcher(root);
+  duringBuild = () => Promise.resolve();
   parent = `${root}/parent`;
   child = `${parent}/child`;
   xref = `${root}/xref`;
-  builds = 0;
   config = makeTestConfig();
   vi.spyOn(console, 'info').mockImplementation(() => undefined);
   mkdirSync(child, { recursive: true });
   writeFileSync(`${parent}/notes.md`, 'notes');
+  writeFileSync(`${parent}/plan.md`, 'plan');
   writeFileSync(`${child}/child.md`, 'child notes');
   write(child, {
     _content: 'child v1',
@@ -167,6 +144,28 @@ it(
     expect(await rebuild(parent)).toEqual(['builder', 'critic']);
     expect(task).toContain(`Delta files (1 changed):\n- ${parent}/notes.md`);
     expect(await scan(parent)).toBeNull();
+  },
+);
+
+it(
+  'rebuilds after an edit made while the last build ran',
+  {
+    meta: {
+      harm: 'silent-failure',
+      catches:
+        'An edit during a build counts as older than the build, so it is never noticed.',
+    },
+  },
+  async () => {
+    duringBuild = async () => {
+      await tick();
+      touch(`${parent}/notes.md`);
+      await tick();
+    };
+    patch(xref, { _content: 'xref v2' });
+    await scan(parent);
+    expect(await rebuild(parent)).toEqual(['builder', 'critic']);
+    expect(await scan(parent)).toMatchObject({ phase: 'builder' });
   },
 );
 
@@ -253,6 +252,7 @@ it(
     config.defaultSteer = 'everyone';
     expect(await scan(parent)).toMatchObject({ phase: 'architect' });
     expect(await rebuild(parent)).toEqual(['architect', 'builder', 'critic']);
+    expect(briefTask).toContain('everyone');
     expect(await scan(parent)).toBeNull();
   },
 );

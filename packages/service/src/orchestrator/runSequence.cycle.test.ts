@@ -6,7 +6,7 @@
  * @module orchestrator/runSequence.cycle.test
  */
 
-import { existsSync, readdirSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -21,10 +21,14 @@ const BUILD = '{"_content":"built"}';
 
 let f: SequenceFixture;
 
+/** The archived versions of the meta. */
 const archived = () =>
-  existsSync(`${f.metaPath}/archive`)
-    ? readdirSync(`${f.metaPath}/archive`).length
-    : 0;
+  readdirSync(`${f.metaPath}/archive`).map(
+    (name) =>
+      JSON.parse(
+        readFileSync(`${f.metaPath}/archive/${name}`, 'utf8'),
+      ) as MetaJson,
+  );
 
 /** A built meta owing its builder. */
 const owingBuilder = (overrides: Partial<MetaJson> = {}): MetaJson => ({
@@ -51,7 +55,7 @@ describe('one sequence, one full cycle', () => {
       meta: {
         harm: 'data-loss',
         catches:
-          'A finished cycle leaves no snapshot, so the version is gone once the next build replaces it.',
+          'A finished cycle leaves no snapshot, or an empty one, so the version is gone once the next build replaces it.',
       },
     },
     async () => {
@@ -70,7 +74,7 @@ describe('one sequence, one full cycle', () => {
       expect(meta._content).toBe('built');
       expect(meta._feedback).toBe('feedback');
       expect(meta._synthesisCount).toBe(1);
-      expect(archived()).toBe(1);
+      expect(archived()).toMatchObject([{ _content: 'built' }]);
     },
   );
 
@@ -163,6 +167,23 @@ describe('one sequence, one full cycle', () => {
     },
   );
 });
+
+it(
+  'hands the brief to the builder and the build to the critic',
+  {
+    meta: {
+      harm: 'silent-failure',
+      catches:
+        'A phase runs without what the one before it made, so it works on nothing and is recorded as done.',
+    },
+  },
+  async () => {
+    f.answer('a brief', BUILD, 'feedback');
+    await f.run();
+    expect(f.spawn.mock.calls[1][0]).toContain('a brief');
+    expect(f.spawn.mock.calls[2][0]).toContain('EVALUATE\nbuilt\n');
+  },
+);
 
 it(
   "keeps a meta's settings when the build answers with some of its own",
