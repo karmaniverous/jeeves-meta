@@ -59,8 +59,6 @@
     "test": "vitest run",
     "typecheck": "tsc",
     "verify": "npm run --no-workspaces lint && npm run --no-workspaces typecheck && npm run --no-workspaces test && npm run --no-workspaces --if-present build",
-    "wire:capture": "node scripts/capture-wire.ts",
-    "wire:record": "vitest run --config vitest.wire-record.config.ts",
     "check-siblings": "repo-tools check-siblings"
   },
   "type": "module",

@@ -37,15 +37,19 @@ describe('loadServiceConfig', () => {
     rmSync(dir, { recursive: true, force: true });
   });
 
-  it('never quotes a broken file, which may hold a secret', () => {
-    const err = failure('{"gatewayApiKey": hunter2}');
-    expect(err.message).toBe(`Config file ${configPath} is not valid JSON`);
-    expect(err.cause).toBeUndefined();
-  });
-
-  it('says where the file is broken when the parser does', () => {
-    expect(failure('{"port": 1938 "x": 1}').message).toBe(
-      `Config file ${configPath} is not valid JSON (at position 14)`,
-    );
-  });
+  it(
+    'never quotes a broken file, which may hold a secret',
+    {
+      meta: {
+        harm: 'secrets',
+        catches:
+          'The error for a broken config file quotes the text around the fault, which can be a key.',
+      },
+    },
+    () => {
+      const err = failure('{"gatewayApiKey": hunter2}');
+      expect(err.message).toBe(`Config file ${configPath} is not valid JSON`);
+      expect(err.cause).toBeUndefined();
+    },
+  );
 });

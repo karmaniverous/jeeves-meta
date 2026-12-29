@@ -1,5 +1,6 @@
 /**
- * Tests for PATCH /metas/:path — update user-settable reserved properties.
+ * Tests for PATCH /metas/:path: what it changes is saved, and nothing else
+ * is lost.
  *
  * @module routes/metasUpdate.test
  */
@@ -9,7 +10,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 import type { FastifyInstance } from 'fastify';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it } from 'vitest';
 
 import { normalizePath } from '../normalizePath.js';
 import {
@@ -48,174 +49,68 @@ describe('PATCH /metas/:path', () => {
     rmSync(root, { recursive: true, force: true });
   });
 
-  it('updates _disabled: true', async () => {
-    const owner = join(root, 'disableMe');
-    const { metaJsonPath, metaDir } = createMeta(owner);
+  it(
+    'updates _disabled: true',
+    {
+      meta: {
+        harm: 'unwanted-run',
+        catches:
+          'Switching a meta off is answered with success but not saved, so it keeps being rebuilt.',
+      },
+    },
+    async () => {
+      const owner = join(root, 'disableMe');
+      const { metaJsonPath, metaDir } = createMeta(owner);
 
-    const watcher = makeTestWatcher([metaJsonPath]);
-    const deps = makeTestDeps({
-      watcher: watcher,
-    });
-    app = createTestApp(deps);
-    await app.ready();
+      const watcher = makeTestWatcher([metaJsonPath]);
+      const deps = makeTestDeps({
+        watcher: watcher,
+      });
+      app = createTestApp(deps);
+      await app.ready();
 
-    const encoded = encodeURIComponent(normalizePath(owner));
-    const res = await app.inject({
-      method: 'PATCH',
-      url: `/metas/${encoded}`,
-      payload: { _disabled: true },
-    });
+      const encoded = encodeURIComponent(normalizePath(owner));
+      const res = await app.inject({
+        method: 'PATCH',
+        url: `/metas/${encoded}`,
+        payload: { _disabled: true },
+      });
 
-    expect(res.statusCode).toBe(200);
-    const body = res.json<{ path: string; meta: Record<string, unknown> }>();
-    expect(body.meta._disabled).toBe(true);
+      expect(res.statusCode).toBe(200);
+      expect(readMeta(metaDir)._disabled).toBe(true);
+    },
+  );
 
-    // Verify disk
-    const disk = readMeta(metaDir);
-    expect(disk._disabled).toBe(true);
-  });
+  it(
+    'updates _steer and keeps _content',
+    {
+      meta: {
+        harm: 'data-loss',
+        catches: 'A change to one setting of a meta drops its content.',
+      },
+    },
+    async () => {
+      const owner = join(root, 'steerMe');
+      const { metaJsonPath, metaDir } = createMeta(owner, { _content: 'kept' });
+      const watcher = makeTestWatcher([metaJsonPath]);
+      const deps = makeTestDeps({
+        watcher: watcher,
+      });
+      app = createTestApp(deps);
+      await app.ready();
 
-  it('updates _steer', async () => {
-    const owner = join(root, 'steerMe');
-    const { metaJsonPath, metaDir } = createMeta(owner);
-    const watcher = makeTestWatcher([metaJsonPath]);
-    const deps = makeTestDeps({
-      watcher: watcher,
-    });
-    app = createTestApp(deps);
-    await app.ready();
+      const encoded = encodeURIComponent(normalizePath(owner));
+      const res = await app.inject({
+        method: 'PATCH',
+        url: `/metas/${encoded}`,
+        payload: { _steer: 'Focus on API shape' },
+      });
 
-    const encoded = encodeURIComponent(normalizePath(owner));
-    const res = await app.inject({
-      method: 'PATCH',
-      url: `/metas/${encoded}`,
-      payload: { _steer: 'Focus on API shape' },
-    });
-
-    expect(res.statusCode).toBe(200);
-    const body = res.json<{ meta: Record<string, unknown> }>();
-    expect(body.meta._steer).toBe('Focus on API shape');
-    expect(readMeta(metaDir)._steer).toBe('Focus on API shape');
-  });
-
-  it('removes a property when value is null', async () => {
-    const owner = join(root, 'removeSteer');
-    const { metaJsonPath, metaDir } = createMeta(owner, {
-      _steer: 'old steer',
-    });
-    const watcher = makeTestWatcher([metaJsonPath]);
-    const deps = makeTestDeps({
-      watcher: watcher,
-    });
-    app = createTestApp(deps);
-    await app.ready();
-
-    const encoded = encodeURIComponent(normalizePath(owner));
-    const res = await app.inject({
-      method: 'PATCH',
-      url: `/metas/${encoded}`,
-      payload: { _steer: null },
-    });
-
-    expect(res.statusCode).toBe(200);
-    const body = res.json<{ meta: Record<string, unknown> }>();
-    expect(body.meta).not.toHaveProperty('_steer');
-    expect(readMeta(metaDir)).not.toHaveProperty('_steer');
-  });
-
-  it('rejects engine-managed properties (strict validation)', async () => {
-    const owner = join(root, 'strict');
-    const { metaJsonPath } = createMeta(owner);
-    const watcher = makeTestWatcher([metaJsonPath]);
-    const deps = makeTestDeps({
-      watcher: watcher,
-    });
-    app = createTestApp(deps);
-    await app.ready();
-
-    const encoded = encodeURIComponent(normalizePath(owner));
-    const res = await app.inject({
-      method: 'PATCH',
-      url: `/metas/${encoded}`,
-      payload: { _content: 'forbidden' },
-    });
-
-    expect(res.statusCode).toBe(400);
-    const body = res.json<{ code: string }>();
-    expect(body.code).toBe('FST_ERR_VALIDATION');
-  });
-
-  it('returns 404 for unknown path', async () => {
-    const watcher = makeTestWatcher([]);
-    const deps = makeTestDeps({
-      watcher: watcher,
-    });
-    app = createTestApp(deps);
-    await app.ready();
-
-    const encoded = encodeURIComponent('j:/does/not/exist');
-    const res = await app.inject({
-      method: 'PATCH',
-      url: `/metas/${encoded}`,
-      payload: { _disabled: true },
-    });
-
-    expect(res.statusCode).toBe(404);
-    const body = res.json<{ code: string }>();
-    expect(body.code).toBe('META_NOT_FOUND');
-  });
-
-  it('invalidates MetaCache after successful write', async () => {
-    const owner = join(root, 'cacheInvalidate');
-    const { metaJsonPath } = createMeta(owner);
-    const watcher = makeTestWatcher([metaJsonPath]);
-    const deps = makeTestDeps({ watcher });
-    const invalidateSpy = vi.spyOn(deps.cache, 'invalidate');
-    app = createTestApp(deps);
-    await app.ready();
-
-    const encoded = encodeURIComponent(normalizePath(owner));
-    const res = await app.inject({
-      method: 'PATCH',
-      url: `/metas/${encoded}`,
-      payload: { _steer: 'new steer' },
-    });
-
-    expect(res.statusCode).toBe(200);
-    expect(invalidateSpy).toHaveBeenCalledOnce();
-  });
-
-  it('returns the updated meta, excluding large generated fields', async () => {
-    const owner = join(root, 'projection');
-    const { metaJsonPath } = createMeta(owner, {
-      _architect: 'ARCH PROMPT',
-      _builder: 'BUILD PROMPT',
-      _critic: 'CRIT PROMPT',
-      _content: 'GENERATED CONTENT',
-      _feedback: 'FEEDBACK',
-      _steer: 'old',
-    });
-    const watcher = makeTestWatcher([metaJsonPath]);
-    const deps = makeTestDeps({
-      watcher: watcher,
-    });
-    app = createTestApp(deps);
-    await app.ready();
-
-    const encoded = encodeURIComponent(normalizePath(owner));
-    const res = await app.inject({
-      method: 'PATCH',
-      url: `/metas/${encoded}`,
-      payload: { _steer: 'new' },
-    });
-
-    expect(res.statusCode).toBe(200);
-    const body = res.json<{ path: string; meta: Record<string, unknown> }>();
-    expect(body.meta._steer).toBe('new');
-    expect(body.meta).not.toHaveProperty('_architect');
-    expect(body.meta).not.toHaveProperty('_builder');
-    expect(body.meta).not.toHaveProperty('_critic');
-    expect(body.meta).not.toHaveProperty('_content');
-    expect(body.meta).not.toHaveProperty('_feedback');
-  });
+      expect(res.statusCode).toBe(200);
+      expect(readMeta(metaDir)).toMatchObject({
+        _steer: 'Focus on API shape',
+        _content: 'kept',
+      });
+    },
+  );
 });

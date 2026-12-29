@@ -38,7 +38,7 @@ export const metaDescriptor: JeevesComponentDescriptor =
     initTemplate: () =>
       serviceConfigSchema.parse({
         watcherUrl: 'http://127.0.0.1:1936',
-      }) as unknown as Record<string, unknown>,
+      }),
     onConfigApply: (merged: Record<string, unknown>) => {
       const parsed = serviceConfigSchema.parse(merged);
       applyHotReloadedConfig(parsed);

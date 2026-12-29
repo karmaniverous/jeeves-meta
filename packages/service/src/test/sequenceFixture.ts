@@ -31,8 +31,9 @@ import type {
 } from '../orchestrator/sequenceTypes.js';
 import type { QueueOrigin } from '../queue/index.js';
 import { SequenceGuard } from '../queue/sequenceGuard.js';
-import { type ServiceConfig, serviceConfigSchema } from '../schema/config.js';
+import type { ServiceConfig } from '../schema/config.js';
 import type { MetaJson } from '../schema/index.js';
+import { makeTestConfig } from './testConfig.js';
 
 type LogFn = MinimalLogger['warn'];
 
@@ -99,11 +100,7 @@ export function makeSequenceFixture(): SequenceFixture {
     error: vi.fn<LogFn>(),
   };
   const guard = new SequenceGuard();
-  const config = serviceConfigSchema.parse({
-    watcherUrl: 'http://localhost:3456',
-    gatewayUrl: 'http://127.0.0.1:18789',
-    metaProperty: { _meta: 'current' },
-  });
+  const config = makeTestConfig();
 
   return {
     owner,

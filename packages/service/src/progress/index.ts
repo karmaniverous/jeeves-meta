@@ -20,11 +20,7 @@ import {
   type TemplateStrings,
 } from './render.js';
 
-export {
-  type ProgressEvent,
-  renderProgressEvent,
-  type TemplateStrings,
-} from './render.js';
+export type { ProgressEvent, TemplateStrings } from './render.js';
 
 export interface ProgressReporterConfig {
   gatewayUrl: string;

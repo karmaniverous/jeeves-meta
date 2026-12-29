@@ -35,8 +35,9 @@ export interface ServerOptions {
  */
 export function createServer(options: ServerOptions) {
   // Fastify 5 requires `loggerInstance` for external pino loggers
+  const loggerInstance: FastifyBaseLogger = options.logger;
   const app = Fastify({
-    loggerInstance: options.logger as unknown as FastifyBaseLogger,
+    loggerInstance,
     requestTimeout: REQUEST_TIMEOUT_MS,
   });
 

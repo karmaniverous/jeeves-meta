@@ -11,9 +11,4 @@ export type {
   MetaSpawnResult,
   SessionToolCalls,
 } from './MetaExecutor.js';
-export type {
-  InferenceRuleSpec,
-  WatcherClient,
-  WatcherScanRequest,
-  WatcherScanResult,
-} from './WatcherClient.js';
+export type { InferenceRuleSpec, WatcherClient } from './WatcherClient.js';

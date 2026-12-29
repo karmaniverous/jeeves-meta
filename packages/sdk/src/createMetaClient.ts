@@ -102,5 +102,5 @@ export function createMetaClient(options: MetaClientOptions): MetaClient {
     };
     return [name, method] as const;
   });
-  return Object.fromEntries(methods) as unknown as MetaClient;
+  return Object.fromEntries(methods) as MetaClient;
 }
